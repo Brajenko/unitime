@@ -1,4 +1,4 @@
-import type { GridMember } from "./types";
+import type { GridCell, GridMember } from "./types";
 
 export type MemberSummary = {
   counted: number;
@@ -11,8 +11,44 @@ export type MemberSummary = {
 
 export function memberSummary(members: GridMember[]): MemberSummary {
   const missing = members.filter((member) => member.status === "no_calendars" || member.status === "auth_failed");
-  const stale = members.filter((member) => member.status === "stale");
+  const stale = members.filter((member) => member.status === "stale" || member.status === "partial");
   return { counted: members.length - missing.length, total: members.length, missing, stale };
+}
+
+export function groupMembersByAvailability(
+  members: GridMember[], cells: Pick<GridCell, "busy_user_ids" | "unverified">[],
+): { free: GridMember[]; busy: GridMember[]; withoutData: GridMember[] } {
+  const busyIds = new Set(cells.flatMap((cell) => cell.busy_user_ids ?? []));
+  const unverifiedIds = new Set(cells.flatMap((cell) => (cell.unverified ?? []).map((member) => member.user_id)));
+  const hasDetails = cells.length > 0 && cells.every((cell) => cell.busy_user_ids !== undefined);
+  const groups = { free: [] as GridMember[], busy: [] as GridMember[], withoutData: [] as GridMember[] };
+  for (const member of members) {
+    if (busyIds.has(member.user_id)) groups.busy.push(member);
+    else if (!hasDetails || unverifiedIds.has(member.user_id)) groups.withoutData.push(member);
+    else groups.free.push(member);
+  }
+  return groups;
+}
+
+export function avatarColorIndex(userId: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < userId.length; index += 1) {
+    hash = Math.imul(hash ^ userId.charCodeAt(index), 16777619);
+  }
+  return ((hash ^ (hash >>> 16)) >>> 0) % 16;
+}
+
+export function assignAvatarColors(userIds: string[]): Map<string, number> {
+  const colors = new Map<string, number>();
+  const used = new Set<number>();
+  for (const id of [...new Set(userIds)].sort()) {
+    if (used.size === 16) used.clear();
+    let color = avatarColorIndex(id);
+    while (used.has(color)) color = (color + 1) % 16;
+    used.add(color);
+    colors.set(id, color);
+  }
+  return colors;
 }
 
 /** Проблемные участники наверху, внутри групп порядок сохраняется. */
@@ -24,16 +60,6 @@ function isFine(member: GridMember): boolean {
   return member.status === "ok" || member.status === "manual";
 }
 
-export function memberMark(member: GridMember): string {
-  if (member.status === "ok" || member.status === "manual") {
-    return "status-active";
-  }
-  if (member.status === "stale") {
-    return "status-syncing";
-  }
-  return member.status === "auth_failed" ? "status-auth_failed" : "status-pending";
-}
-
 export function memberNote(member: GridMember, now: number): string {
   if (member.status === "no_calendars") {
     return "не подключил календарь";
@@ -43,6 +69,11 @@ export function memberNote(member: GridMember, now: number): string {
   }
   if (member.status === "auth_failed") {
     return "доступ к календарю потерян — нужно переподключить";
+  }
+  if (member.status === "partial") {
+    return member.last_synced_at
+      ? `Неполные данные · успешный импорт ${agoLabel(member.last_synced_at, now)}`
+      : "Данные пока не подтверждены";
   }
   if (!member.last_synced_at) {
     return `${member.calendars} календ. · ещё не обновлялось`;

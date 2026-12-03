@@ -1,3 +1,5 @@
+export type UnverifiedAvailability = { user_id: string; reasons: string[] };
+
 export type GridCell = {
   day_index: number;
   day: string;
@@ -9,6 +11,8 @@ export type GridCell = {
   end: string;
   slot_start: boolean;
   in_slot: boolean;
+  unverified?: UnverifiedAvailability[];
+  busy_user_ids?: string[];
 };
 
 export type GridSettings = {
@@ -43,6 +47,7 @@ export type Source = {
   status: string;
   account_email: string | null;
   last_error: string | null;
+  last_synced_at: string | null;
 };
 
 export type Collection = {
@@ -93,7 +98,7 @@ export type GridMember = {
   status: MemberStatus;
 };
 
-export type MemberStatus = "ok" | "manual" | "no_calendars" | "auth_failed" | "stale";
+export type MemberStatus = "ok" | "manual" | "no_calendars" | "auth_failed" | "stale" | "partial";
 
 export type AvailabilityWindow = {
   start: string;

@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from time import sleep
+from zoneinfo import ZoneInfo
 
 import httpx
 from celery.exceptions import Reject
@@ -46,6 +47,7 @@ class Attempt:
     end: date
     number: int
     retries: int
+    tz: str
 
 
 @dataclass
@@ -55,6 +57,7 @@ class CalendarSnapshot:
     window_start: datetime
     window_end: datetime
     occurrences: dict[uuid.UUID, list[BusyOccurrence]]
+    inaccessible: set[uuid.UUID]
 
 
 @celery_app.task(
@@ -113,8 +116,7 @@ def _start_attempt(job_id: uuid.UUID, retries: int, worker: str, redelivered: st
             job.status = SyncStatus.RUNNING
             job.activity_at = datetime.now(timezone.utc)
             connection.status = ConnectionStatus.SYNCING
-            connection.last_error = None
-            attempt = Attempt(job.id, job.connection_id, job.date_from, job.date_to, job.attempts, retries)
+            attempt = Attempt(job.id, job.connection_id, job.date_from, job.date_to, job.attempts, retries, job.tz)
             user_id = connection.user_id
     if duplicate_user is not None:
         cache.bump_user(duplicate_user)
@@ -136,21 +138,30 @@ def _collect_calendar(attempt: Attempt) -> CalendarSnapshot:
         old_secret = load_secret(connection)
         selected = [(item.id, item.external_id) for item in connection.collections if item.selected]
     secret = refresh_if_needed(provider, old_secret)
-    window_start = datetime.combine(attempt.start, datetime.min.time(), tzinfo=DomainConstants.DISPLAY_TZ)
-    window_end = datetime.combine(
-        attempt.end + timedelta(days=1), datetime.min.time(), tzinfo=DomainConstants.DISPLAY_TZ
-    )
-    occurrences = {
-        collection_id: _fetch(provider, secret, external_id, window_start, window_end)
-        for collection_id, external_id in selected
-    }
+    zone = ZoneInfo(attempt.tz)
+    window_start = datetime.combine(attempt.start, datetime.min.time(), tzinfo=zone)
+    window_end = datetime.combine(attempt.end + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+    occurrences = {}
+    inaccessible = set()
+    for collection_id, external_id in selected:
+        try:
+            occurrences[collection_id] = _fetch(provider, secret, external_id, window_start, window_end)
+        except google.GoogleCalendarError as error:
+            if not error.unavailable:
+                raise
+            inaccessible.add(collection_id)
     return CalendarSnapshot(
-        encrypted_secret, secret if secret is not old_secret else None, window_start, window_end, occurrences,
+        encrypted_secret, secret if secret is not old_secret else None, window_start, window_end,
+        occurrences, inaccessible,
     )
 
 
 def _owns_attempt(job: SyncJob | None, attempt: Attempt) -> bool:
     return job is not None and job.status == SyncStatus.RUNNING and job.attempts == attempt.number
+
+
+def _has_newer_snapshot(connection: CalendarConnection, job: SyncJob) -> bool:
+    return connection.last_synced_at is not None and connection.last_synced_at > job.activity_at
 
 
 def _save_result(attempt: Attempt, snapshot: CalendarSnapshot) -> bool:
@@ -159,21 +170,43 @@ def _save_result(attempt: Attempt, snapshot: CalendarSnapshot) -> bool:
         if not _owns_attempt(job, attempt):
             return False
         connection = session.get(CalendarConnection, attempt.connection_id, with_for_update=True)
+        finished_at = datetime.now(timezone.utc)
+        if _has_newer_snapshot(connection, job):
+            job.status = SyncStatus.SUCCEEDED
+            job.interval_count = 0
+            job.finished_at = finished_at
+            return False
         if snapshot.refreshed_secret is not None and connection.encrypted_secret == snapshot.encrypted_secret:
             save_secret(connection, snapshot.refreshed_secret)
-        job.interval_count = sum(
-            replace_busy_window(
+        interval_count = 0
+        succeeded = failed = 0
+        for collection in connection.collections:
+            if not collection.selected:
+                continue
+            if collection.id in snapshot.inaccessible:
+                collection.sync_error = "access_lost"
+                failed += 1
+            if collection.id not in snapshot.occurrences:
+                continue
+            interval_count += replace_busy_window(
                 session, collection, snapshot.window_start, snapshot.window_end, snapshot.occurrences[collection.id]
             )
-            for collection in connection.collections
-            if collection.selected and collection.id in snapshot.occurrences
-        )
-        finished_at = datetime.now(timezone.utc)
+            collection.coverage_start = snapshot.window_start
+            collection.coverage_end = snapshot.window_end
+            collection.last_synced_at = finished_at
+            collection.sync_error = None
+            succeeded += 1
+        job.interval_count = interval_count
         connection.status = ConnectionStatus.ACTIVE
         connection.last_error = None
-        connection.last_synced_at = finished_at
+        if succeeded:
+            connection.last_synced_at = finished_at
         user_id = connection.user_id
         job.status = SyncStatus.SUCCEEDED
+        if failed:
+            connection.status = ConnectionStatus.ACTIVE if succeeded else ConnectionStatus.AUTH_FAILED
+            connection.last_error = job.error = "Часть календарей недоступна" if succeeded else "Календарь недоступен"
+            job.status = SyncStatus.FAILED
         job.finished_at = finished_at
         job.process_count += 1
     cache.bump_user(user_id)
@@ -189,15 +222,23 @@ def _record_failure(attempt: Attempt, error: Exception) -> None:
     elif _is_transient(error):
         message = "Провайдер временно недоступен"
     else:
-        logger.exception("calendar_error job_id=%s attempt=%s", attempt.job_id, attempt.number)
+        logger.warning("calendar_error job_id=%s attempt=%s type=%s", attempt.job_id, attempt.number, type(error).__name__)
         message = "Не удалось обновить календарь"
     with SessionLocal.begin() as session:
         job = session.get(SyncJob, attempt.job_id, with_for_update=True)
         if not _owns_attempt(job, attempt):
             return
         connection = session.get(CalendarConnection, attempt.connection_id, with_for_update=True)
+        if _has_newer_snapshot(connection, job):
+            job.error = message
+            job.status = SyncStatus.FAILED
+            job.finished_at = datetime.now(timezone.utc)
+            return
         connection.status = ConnectionStatus.AUTH_FAILED if auth_failed else ConnectionStatus.ACTIVE
         connection.last_error = message[:2000]
+        for collection in connection.collections:
+            if collection.selected:
+                collection.sync_error = "access_lost" if auth_failed else "sync_failed"
         job.error = connection.last_error
         user_id = connection.user_id
         now = datetime.now(timezone.utc)

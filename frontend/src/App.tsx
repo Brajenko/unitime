@@ -36,7 +36,7 @@ export function App() {
   }, []);
 
   if (!ready) {
-    return null;
+    return <p className="app-loading" role="status">Загружаем Unitime…</p>;
   }
   if (!user) {
     return (
@@ -48,7 +48,7 @@ export function App() {
   }
   return (
     <Routes>
-      <Route path="/" element={<WeekGrid user={user} onLogout={handleLogout} teamKey={TEAM_KEY} />} />
+      <Route path="/" element={<WeekGrid key={user.id} user={user} onLogout={handleLogout} teamKey={TEAM_KEY} />} />
       <Route path="/connect" element={<ConnectWizard />} />
       <Route path="/login" element={<LoginRedirect />} />
       <Route path="/join/:token" element={<JoinPage onJoined={rememberTeam} />} />

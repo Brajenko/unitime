@@ -42,11 +42,11 @@ def get(key: str) -> str | None:
         return None
 
 
-def put(key: str, payload: str) -> None:
-    if not settings.grid_cache_enabled:
+def put(key: str, payload: str, ttl: int) -> None:
+    if not settings.grid_cache_enabled or ttl <= 0:
         return
     try:
-        _client.setex(f"{Constants.GRID_PREFIX}{key}", Constants.TTL_SECONDS, payload)
+        _client.setex(f"{Constants.GRID_PREFIX}{key}", ttl, payload)
     except redis.RedisError:
         pass
 
@@ -54,5 +54,4 @@ def put(key: str, payload: str) -> None:
 class Constants:
     VERSION_PREFIX = "data-version:"
     GRID_PREFIX = "grid:"
-    TTL_SECONDS = 300
     KEY_LENGTH = 32

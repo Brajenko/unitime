@@ -1,0 +1,101 @@
+x-backend: &backend
+  build:
+    context: ./backend
+  environment:
+    APP_SECRET: ${APP_SECRET:?set a stable APP_SECRET}
+    DATABASE_URL: postgresql+psycopg://unitime:${POSTGRES_PASSWORD:?set a hexadecimal POSTGRES_PASSWORD}@postgres:5432/unitime
+    REDIS_URL: redis://redis:6379/0
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+    CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:3000}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    GOOGLE_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:3000}/api/auth/google/callback
+    YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
+    YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+    YANDEX_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:3000}/api/auth/yandex/callback
+
+x-backend-dependencies: &backend-dependencies
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: unitime
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a hexadecimal POSTGRES_PASSWORD}
+      POSTGRES_DB: unitime
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "unitime", "-d", "unitime"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --appendfsync everysec
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: alembic upgrade head
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    depends_on: *backend-dependencies
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/ready', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    depends_on: *backend-dependencies
+    command: celery -A app.celery_app:celery_app worker --loglevel=info --concurrency=2
+    restart: unless-stopped
+
+  relay:
+    <<: *backend
+    depends_on: *backend-dependencies
+    command: python -m app.sync.relay
+    restart: unless-stopped
+
+  beat:
+    <<: *backend
+    depends_on: *backend-dependencies
+    command: celery -A app.celery_app:celery_app beat --loglevel=info
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:

@@ -1,3 +1,4 @@
+import { Brand } from "../Brand";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { joinTeam } from "../api";
@@ -22,7 +23,7 @@ export function JoinPage({ onJoined }: { onJoined: (teamId: string) => void }) {
   return (
     <div className="page">
       <div className="card wizard">
-        <p className="eyebrow">ПРИГЛАШЕНИЕ</p>
+        <Brand />
         {error ? <p className="error">{error}</p> : <p className="muted">Добавляем вас в команду…</p>}
       </div>
     </div>

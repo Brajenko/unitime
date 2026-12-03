@@ -1,5 +1,7 @@
 import { FormEvent, useState } from "react";
 import { createTeam } from "../api";
+import { Brand } from "../Brand";
+import { MemberAvatar } from "../MemberAvatar";
 import type { Team, User } from "../types";
 
 const NEW_TEAM = "__new__";
@@ -8,6 +10,7 @@ export function TopBar({
   user,
   teams,
   teamId,
+  avatarColor,
   onSelect,
   onCreated,
   onLogout,
@@ -15,6 +18,7 @@ export function TopBar({
   user: User;
   teams: Team[];
   teamId: string | null;
+  avatarColor?: number;
   onSelect: (teamId: string | null) => void;
   onCreated: (team: Team) => void;
   onLogout: () => void;
@@ -37,6 +41,7 @@ export function TopBar({
 
   return (
     <header className="topbar">
+      <Brand />
       <div className="topbar-team">
         {creating ? (
           <form className="team-create" onSubmit={submit}>
@@ -46,6 +51,7 @@ export function TopBar({
               maxLength={128}
               onChange={(event) => setName(event.target.value)}
               placeholder="Название команды"
+              aria-label="Название команды"
               required
             />
             <button type="submit" className="primary">
@@ -87,7 +93,8 @@ export function TopBar({
         {error ? <span className="error">{error}</span> : null}
       </div>
       <div className="topbar-user">
-        <span className="muted">{user.email}</span>
+        <MemberAvatar userId={user.id} email={user.email} color={avatarColor} />
+        <span className="account-email">{user.email}</span>
         <button type="button" className="text-btn" onClick={onLogout}>
           Выйти
         </button>

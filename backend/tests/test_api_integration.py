@@ -58,7 +58,12 @@ def _add_busy(user_id, name, windows):
             encrypted_secret=b"x",
             last_synced_at=datetime.now().astimezone(),
         )
-        collection = CalendarCollection(external_id=name, display_name=name, selected=True)
+        collection = CalendarCollection(
+            external_id=name, display_name=name, selected=True,
+            last_synced_at=connection.last_synced_at,
+            coverage_start=_tomorrow(0) - timedelta(days=1),
+            coverage_end=_tomorrow(0) + timedelta(days=7),
+        )
         connection.collections.append(collection)
         session.add(connection)
         session.flush()
@@ -129,6 +134,9 @@ def test_team_grid_cache_and_membership(client):
     assert payload["total"] == 2
     by_hour = {cell["hour"]: cell for cell in payload["cells"]}
     assert by_hour[10]["free_count"] == 1 and by_hour[13]["free_count"] == 1 and by_hour[9]["free_count"] == 2
+    assert by_hour[10]["busy_user_ids"] == [alice_id]
+    assert by_hour[13]["busy_user_ids"] == [bob_id]
+    assert by_hour[9]["busy_user_ids"] == []
     starts = [hour for hour, cell in by_hour.items() if cell["slot_start"]]
     assert starts == [14, 15, 16, 17, 18, 19]
 
@@ -188,7 +196,10 @@ def test_delete_connection_removes_it_and_is_owner_only(client):
 
 def _meeting_body(hour, minutes=60, title=None):
     start = _tomorrow(hour)
-    body = {"start": start.isoformat(), "end": (start + timedelta(minutes=minutes)).isoformat()}
+    body = {
+        "start": start.isoformat(), "end": (start + timedelta(minutes=minutes)).isoformat(),
+        "allow_incomplete_data": True,
+    }
     if title:
         body["title"] = title
     return body
@@ -299,7 +310,12 @@ def _add_connection(user_id, status, synced_ago=None):
             encrypted_secret=b"x",
             last_synced_at=datetime.now().astimezone() - synced_ago if synced_ago is not None else None,
         )
-        connection.collections.append(CalendarCollection(external_id="c", display_name="c", selected=True))
+        connection.collections.append(CalendarCollection(
+            external_id="c", display_name="c", selected=True,
+            last_synced_at=connection.last_synced_at,
+            coverage_start=_tomorrow(0) - timedelta(days=1) if synced_ago is not None else None,
+            coverage_end=_tomorrow(0) + timedelta(days=7) if synced_ago is not None else None,
+        ))
         session.add(connection)
         session.commit()
     finally:
@@ -497,3 +513,117 @@ def test_manual_member_counted_only_on_marked_days(client):
     assert first[10] == (2, 2) and first[15] == (1, 2)  # в размеченный день вне окон bob занят
     assert second[10] == (1, 1) and second[15] == (1, 1)  # в неразмеченный день bob не учитывается
     assert any(cell["slot_start"] for cell in cells if cell["day_index"] == 1)
+
+
+def test_unverified_calendar_requires_confirmation_and_preserves_known_busy(client):
+    from app.models import ConnectionStatus
+
+    alice, alice_id = _signup(client, "alice@example.com")
+    bob, bob_id = _signup(client, "bob@example.com")
+    team = _team_with(alice, bob)
+    day = _tomorrow(0)
+    _add_busy(alice_id, "empty-valid-calendar", [])
+    _add_busy(bob_id, "working", [(day.replace(hour=10), day.replace(hour=11))])
+    _add_connection(bob_id, ConnectionStatus.AUTH_FAILED, timedelta(minutes=2))
+    payload = alice.get("/api/grid", params={**_day_params(day), "team_id": team}).json()
+    members = {member["user_id"]: member["status"] for member in payload["members"]}
+    assert members == {alice_id: "ok", bob_id: "partial"}
+    by_hour = {cell["hour"]: cell for cell in payload["cells"]}
+    assert by_hour[10]["total"] == 2 and not by_hour[10]["slot_start"]
+    assert by_hour[11]["total"] == 1 and by_hour[11]["slot_start"]
+    warning = [{"user_id": bob_id, "reasons": ["access_lost"]}]
+    assert by_hour[10]["busy_user_ids"] == [bob_id]
+    assert by_hour[10]["unverified"] == warning
+    assert by_hour[11]["unverified"] == warning
+    assert by_hour[11]["busy_user_ids"] == []
+
+    endpoint = f"/api/teams/{team}/meetings"
+    body = _meeting_body(11)
+    blocked = alice.post(endpoint, json={**body, "allow_incomplete_data": False})
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["code"] == "availability_unverified"
+    assert blocked.json()["detail"]["unverified"] == warning
+    assert alice.post(endpoint, json=body).status_code == 201
+    assert bob.get(endpoint).json()[0]["start"] == alice.get(endpoint).json()[0]["start"]
+    clash = bob.post(endpoint, json=body)
+    assert clash.status_code == 409 and isinstance(clash.json()["detail"], str)
+
+
+def test_grid_distinguishes_first_sync_stale_and_uncovered_dates(client):
+    from app.models import ConnectionStatus
+
+    cases = [
+        ("pending", ConnectionStatus.PENDING, None, _tomorrow(0), "not_synced"),
+        ("stale", ConnectionStatus.ACTIVE, timedelta(minutes=16), _tomorrow(0), "stale"),
+        ("future", ConnectionStatus.ACTIVE, timedelta(minutes=2), _tomorrow(0) + timedelta(days=15), "outside_coverage"),
+    ]
+    for label, status, age, day, reason in cases:
+        user, user_id = _signup(client, f"{label}@example.com")
+        _add_connection(user_id, status, age)
+        cells = user.get("/api/grid", params=_day_params(day)).json()["cells"]
+        assert all(cell["unverified"] == [{"user_id": user_id, "reasons": [reason]}] for cell in cells)
+        assert not any(cell["slot_start"] for cell in cells)
+    assert user.get("/api/grid", params={"date_from": "2026-99-31"}).status_code == 400
+    assert user.get("/api/grid", params={"time_from": "nonsense"}).status_code == 400
+
+
+def test_editing_one_day_preserves_neighboring_manual_windows(client):
+    user, _ = _signup(client, "manual@example.com")
+    day = _tomorrow(0)
+    previous, following = day - timedelta(days=1), day + timedelta(days=1)
+    params = {**_day_params(previous), "date_to": following.date().isoformat()}
+    windows = _windows((previous.replace(hour=23), day.replace(hour=1)),
+                       (day.replace(hour=23), following.replace(hour=1)))
+    assert user.put("/api/me/availability", params=params, json=windows).status_code == 200
+    assert user.put("/api/me/availability", params=_day_params(day), json=_windows()).json() == []
+    saved = user.get("/api/me/availability", params=params).json()
+    assert saved == _windows((previous.replace(hour=23), day),
+                             (following, following.replace(hour=1)))["windows"]
+
+
+def test_worker_partial_google_failure_preserves_previous_snapshot(client, monkeypatch):
+    from sqlalchemy import select
+
+    from app.adapters import google
+    from app.db import SessionLocal
+    from app.models import BusyIntervalRow, CalendarCollection, CalendarConnection, Provider, SyncJob, SyncStatus
+    from app.services.connections import save_secret
+    from app.sync import tasks
+
+    user, user_id = _signup(client, "google@example.com")
+    day = _tomorrow(0)
+    _add_busy(user_id, "missing", [(day.replace(hour=10), day.replace(hour=11))])
+    with SessionLocal.begin() as session:
+        connection = session.scalar(select(CalendarConnection).where(CalendarConnection.user_id == uuid.UUID(user_id)))
+        connection.provider = Provider.GOOGLE
+        save_secret(connection, {"access_token": "fixture"})
+        missing = connection.collections[0]
+        previous = (missing.coverage_start, missing.coverage_end, missing.last_synced_at)
+        connection.collections.append(CalendarCollection(external_id="working", display_name="working", selected=True))
+        job = SyncJob(connection_id=connection.id, date_from=day.date(), date_to=day.date())
+        session.add(job)
+        session.flush()
+        job_id, missing_id = job.id, missing.id
+
+    def fetch(_secret, calendar_id, _start, _end):
+        if calendar_id == "missing":
+            raise google.GoogleCalendarError(unavailable=True)
+        return []
+
+    monkeypatch.setattr(google, "fetch_busy", fetch)
+    attempt = tasks._start_attempt(job_id, retries=0, worker="test", redelivered="false")
+    assert tasks._save_result(attempt, tasks._collect_calendar(attempt))
+    assert tasks._start_attempt(job_id, retries=0, worker="test", redelivered="true") is None
+
+    with SessionLocal() as session:
+        job = session.get(SyncJob, job_id)
+        missing = session.get(CalendarCollection, missing_id)
+        working = session.scalar(select(CalendarCollection).where(CalendarCollection.external_id == "working"))
+        assert job.status == SyncStatus.FAILED and job.process_count == 1
+        assert (missing.coverage_start, missing.coverage_end, missing.last_synced_at) == previous
+        assert session.scalar(select(BusyIntervalRow).where(BusyIntervalRow.collection_id == missing_id)) is not None
+        assert missing.sync_error == "access_lost"
+        assert working.last_synced_at and working.coverage_start == day
+
+    cell = user.get("/api/grid", params=_day_params(day)).json()["cells"][0]
+    assert cell["unverified"] == [{"user_id": user_id, "reasons": ["access_lost"]}]

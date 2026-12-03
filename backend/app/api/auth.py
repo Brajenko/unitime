@@ -4,6 +4,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user
+from app.config import settings
 from app.db import get_db
 from app.models import AppUser
 from app.schemas import CredentialsIn, UserOut
@@ -18,6 +19,7 @@ def _set_cookie(response: Response, user: AppUser) -> None:
         auth.create_session(user.id),
         max_age=auth.Constants.SESSION_TTL_SECONDS,
         httponly=True,
+        secure=settings.public_url.startswith("https://"),
         samesite="lax",
         path="/",
     )

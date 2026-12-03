@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
@@ -11,7 +12,8 @@ from app.db import get_db
 from app.domain import Constants as DomainConstants
 from app.models import AppUser, Meeting, Team
 from app.schemas import MeetingIn, MeetingOut
-from app.services import meetings
+from app.services import meetings, teams
+from app.services.grid import load_availability, unverified
 
 router = APIRouter()
 
@@ -34,14 +36,29 @@ def create_meeting(
 ):
     now = datetime.now(DomainConstants.DISPLAY_TZ)
     try:
+        team = teams.get_team(db, team_id, user.id)
+        meetings.validate_meeting_window(body.start, body.end, now)
+        zone = ZoneInfo(body.tz)
+        availability = load_availability(db, now, body.start, body.end, zone, [
+            member.user_id for member in team.members
+        ])
+        missing = unverified(availability, body.start, body.end, now)
+        if missing and not body.allow_incomplete_data:
+            raise HTTPException(status_code=409, detail={
+                "code": "availability_unverified",
+                "message": "Для части участников нет подтверждённой занятости",
+                "unverified": missing,
+            })
         meeting = meetings.create_meeting(db, team_id, user.id, body.start, body.end, body.title, now)
+    except ZoneInfoNotFoundError as error:
+        raise HTTPException(status_code=400, detail="Неизвестный часовой пояс") from error
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Команда не найдена") from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except meetings.MeetingConflict as error:
         raise HTTPException(status_code=409, detail="Это время уже занято другой встречей") from error
-    return _serialize(meeting, db.get(Team, team_id), user)
+    return _serialize(meeting, team, user)
 
 
 @router.get("/teams/{team_id}/meetings", response_model=list[MeetingOut])

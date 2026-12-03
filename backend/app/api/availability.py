@@ -12,7 +12,7 @@ from app.domain import BusyInterval
 from app.domain import Constants as DomainConstants
 from app.models import AppUser
 from app.schemas import AvailabilityIn, AvailabilityWindowIO
-from app.services import availability
+from app.services import availability, cache
 
 router = APIRouter()
 
@@ -28,7 +28,7 @@ def _range(date_from: str, date_to: str, tz: str) -> tuple[datetime, datetime, Z
         end_day = date.fromisoformat(date_to)
     except ValueError as error:
         raise HTTPException(status_code=400, detail="Даты в формате ГГГГ-ММ-ДД") from error
-    if end_day < start_day or (end_day - start_day).days + 1 > DomainConstants.MAX_RANGE_DAYS:
+    if end_day < start_day or end_day == date.max or (end_day - start_day).days + 1 > DomainConstants.MAX_RANGE_DAYS:
         raise HTTPException(status_code=400, detail=f"Диапазон от 1 до {DomainConstants.MAX_RANGE_DAYS} дней")
     start = datetime.combine(start_day, datetime.min.time(), tzinfo=zone)
     end = datetime.combine(end_day + timedelta(days=1), datetime.min.time(), tzinfo=zone)
@@ -66,4 +66,6 @@ def put_availability(
         saved = availability.replace_availability(db, user.id, start, end, windows)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+    db.commit()
+    cache.bump_user(user.id)
     return _serialize(saved, zone)

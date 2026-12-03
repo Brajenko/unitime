@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
@@ -146,6 +147,7 @@ def enqueue_sync(
     connection_id: uuid.UUID,
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
+    tz: str = Query(default=DomainConstants.DISPLAY_TZ.key, max_length=64),
     user: AppUser = Depends(current_user),
     db: Session = Depends(get_db),
 ):
@@ -153,12 +155,16 @@ def enqueue_sync(
         get_connection(db, connection_id, user.id)
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Подключение не найдено") from error
-    today = datetime.now(DomainConstants.DISPLAY_TZ).date()
+    try:
+        zone = ZoneInfo(tz)
+    except (KeyError, ValueError) as error:
+        raise HTTPException(status_code=400, detail="Неизвестный часовой пояс") from error
+    today = datetime.now(zone).date()
     start = date_from or today
     end = date_to or start + timedelta(days=DomainConstants.DEFAULT_RANGE_DAYS - 1)
-    if end < start:
-        raise HTTPException(status_code=400, detail="Дата окончания раньше даты начала")
-    job = SyncJob(connection_id=connection_id, date_from=start, date_to=end)
+    if end < start or end == date.max or (end - start).days >= DomainConstants.MAX_RANGE_DAYS:
+        raise HTTPException(status_code=400, detail=f"Диапазон от 1 до {DomainConstants.MAX_RANGE_DAYS} дней")
+    job = SyncJob(connection_id=connection_id, date_from=start, date_to=end, tz=zone.key)
     db.add(job)
     db.flush()
     accepted = SyncAccepted(job_id=str(job.id))

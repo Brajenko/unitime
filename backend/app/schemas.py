@@ -50,6 +50,11 @@ class AppleConnectIn(BaseModel):
     app_password: str = Field(min_length=8)
 
 
+class UnverifiedAvailabilityOut(BaseModel):
+    user_id: str
+    reasons: list[str]
+
+
 class GridCellOut(BaseModel):
     day_index: int
     day: str
@@ -61,6 +66,8 @@ class GridCellOut(BaseModel):
     end: datetime
     slot_start: bool
     in_slot: bool
+    unverified: list[UnverifiedAvailabilityOut]
+    busy_user_ids: tuple[str, ...]
 
 
 class SourceOut(BaseModel):
@@ -72,6 +79,7 @@ class SourceOut(BaseModel):
     status: str
     account_email: str | None = None
     last_error: str | None = None
+    last_synced_at: datetime | None = None
 
 
 class MemberOut(BaseModel):
@@ -136,6 +144,8 @@ class MeetingIn(BaseModel):
     start: datetime
     end: datetime
     title: str | None = Field(default=None, max_length=200)
+    allow_incomplete_data: bool = False
+    tz: str = Field(default="Europe/Moscow", max_length=64)
 
 
 class MeetingOut(BaseModel):

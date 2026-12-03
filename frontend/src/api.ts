@@ -1,7 +1,19 @@
-import type { AvailabilityWindow, Connection, GridResponse, GridSettings, Meeting, ProviderInfo, Team, User } from "./types";
+import type { AvailabilityWindow, Connection, GridResponse, GridSettings, Meeting, ProviderInfo, Team, UnverifiedAvailability, User } from "./types";
 import { BROWSER_TZ } from "./tz";
 
 export class UnauthorizedError extends Error {}
+
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
+
+export class UnverifiedAvailabilityError extends Error {
+  constructor(message: string, public readonly members: UnverifiedAvailability[]) {
+    super(message);
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -12,11 +24,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!response.ok) {
-    const detail = await _readDetail(response);
-    if (response.status === 401 && !path.startsWith("/api/auth/")) {
-      throw new UnauthorizedError(detail);
+    const detail = await readDetail(response);
+    if (response.status === 409 && detail.code === "availability_unverified") {
+      throw new UnverifiedAvailabilityError(detail.message, detail.unverified ?? []);
     }
-    throw new Error(detail);
+    if (response.status === 401 && !path.startsWith("/api/auth/")) {
+      throw new UnauthorizedError(detail.message);
+    }
+    throw new ApiError(detail.message, response.status);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -24,7 +39,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function fetchGrid(settings: GridSettings, teamId: string | null = null): Promise<GridResponse> {
+export function fetchGrid(settings: GridSettings, teamId: string | null = null, signal?: AbortSignal): Promise<GridResponse> {
   const query = new URLSearchParams({
     date_from: settings.dateFrom,
     date_to: settings.dateTo,
@@ -37,11 +52,11 @@ export function fetchGrid(settings: GridSettings, teamId: string | null = null):
   if (teamId) {
     query.set("team_id", teamId);
   }
-  return request(`/api/grid?${query.toString()}`);
+  return request(`/api/grid?${query.toString()}`, { signal });
 }
 
-export function fetchConnections(): Promise<Connection[]> {
-  return request("/api/connections");
+export function fetchConnections(signal?: AbortSignal): Promise<Connection[]> {
+  return request("/api/connections", { signal });
 }
 
 export function fetchConnection(id: string): Promise<Connection> {
@@ -74,17 +89,21 @@ export function enqueueSync(
   connectionId: string,
   dateFrom: string,
   dateTo: string,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; job_id: string }> {
-  return request(`/api/connections/${connectionId}/sync?date_from=${dateFrom}&date_to=${dateTo}`, {
+  const query = new URLSearchParams({ date_from: dateFrom, date_to: dateTo, tz: BROWSER_TZ });
+  return request(`/api/connections/${connectionId}/sync?${query}`, {
     method: "POST",
+    signal,
   });
 }
 
 export function fetchSyncJob(
   connectionId: string,
   jobId: string,
+  signal?: AbortSignal,
 ): Promise<{ status: "queued" | "running" | "succeeded" | "failed" }> {
-  return request(`/api/connections/${connectionId}/sync/${jobId}`);
+  return request(`/api/connections/${connectionId}/sync/${jobId}`, { signal });
 }
 
 export function fetchMe(): Promise<User> {
@@ -119,10 +138,12 @@ export function fetchMeetings(teamId: string): Promise<Meeting[]> {
   return request(`/api/teams/${teamId}/meetings`);
 }
 
-export function createMeeting(teamId: string, start: string, end: string, title: string): Promise<Meeting> {
+export function createMeeting(
+  teamId: string, start: string, end: string, title: string, allowIncompleteData = false,
+): Promise<Meeting> {
   return request(`/api/teams/${teamId}/meetings`, {
     method: "POST",
-    body: JSON.stringify({ start, end, title: title.trim() || null }),
+    body: JSON.stringify({ start, end, title: title.trim() || null, allow_incomplete_data: allowIncompleteData, tz: BROWSER_TZ }),
   });
 }
 
@@ -149,14 +170,19 @@ export function connectLink(url: string): Promise<Connection> {
   return request("/api/connections/link", { method: "POST", body: JSON.stringify({ url }) });
 }
 
-async function _readDetail(response: Response): Promise<string> {
+async function readDetail(response: Response): Promise<{
+  message: string; code?: string; unverified?: UnverifiedAvailability[];
+}> {
   try {
     const payload = await response.json();
     if (typeof payload.detail === "string") {
+      return { message: payload.detail };
+    }
+    if (typeof payload.detail?.message === "string") {
       return payload.detail;
     }
   } catch {
-    return response.statusText;
+    return { message: response.statusText || `HTTP ${response.status}` };
   }
-  return response.statusText;
+  return { message: response.statusText || `HTTP ${response.status}` };
 }

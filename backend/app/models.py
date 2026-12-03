@@ -107,6 +107,7 @@ class SyncJob(Base):
     )
     date_from: Mapped[date] = mapped_column(Date)
     date_to: Mapped[date] = mapped_column(Date)
+    tz: Mapped[str] = mapped_column(String(64), server_default="Europe/Moscow")
     status: Mapped[str] = mapped_column(String(16), default=SyncStatus.QUEUED)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     retries: Mapped[int] = mapped_column(Integer, default=0)
@@ -128,6 +129,10 @@ class CalendarCollection(Base):
     external_id: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str] = mapped_column(String(512), nullable=False)
     selected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    coverage_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    coverage_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sync_error: Mapped[str | None] = mapped_column(String(32))
 
     connection: Mapped[CalendarConnection] = relationship(back_populates="collections")
     busy_intervals: Mapped[list[BusyIntervalRow]] = relationship(

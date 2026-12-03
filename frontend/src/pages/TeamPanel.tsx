@@ -1,19 +1,25 @@
 import { useState } from "react";
-import { memberMark, memberNote, memberSummary, sortMembers } from "../members";
+import { memberNote, memberSummary, sortMembers } from "../members";
+import { MemberAvatar } from "../MemberAvatar";
 import { meetingLabel } from "../meetings";
+import { clockIn } from "../tz";
 import type { GridMember, Meeting, Team } from "../types";
 
 export function TeamPanel({
   team,
   members,
   meetings,
+  error,
   tz,
+  avatarColors,
   onCancelMeeting,
 }: {
   team: Team | null;
   members: GridMember[];
   meetings: Meeting[];
+  error: string | null;
   tz: string;
+  avatarColors: ReadonlyMap<string, number>;
   onCancelMeeting: (meeting: Meeting) => void;
 }) {
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -24,7 +30,7 @@ export function TeamPanel({
   if (!team) {
     return (
       <section className="panel-block">
-        <p className="eyebrow">КОМАНДА</p>
+        <h2 className="panel-title">Команда</h2>
         <p className="muted empty-note">
           Сейчас показана только ваша занятость. Выберите команду вверху или создайте новую и пригласите участников.
         </p>
@@ -35,16 +41,20 @@ export function TeamPanel({
   return (
     <>
       <section className="panel-block">
-        <p className="eyebrow">
-          КОМАНДА · {summary.counted} из {summary.total} учтены
-        </p>
+        <h2 className="panel-title">{team.name}</h2>
+        <p className="muted panel-caption">Участники · {summary.total || team.members.length}</p>
         <ul className="source-list">
           {sortMembers(members).map((member) => (
             <li key={member.user_id} className="source-item">
-              <span className={`status-mark ${memberMark(member)}`} />
-              <span>
+              <MemberAvatar userId={member.user_id} email={member.email} color={avatarColors.get(member.user_id)} />
+              <span className="source-text">
                 <span className="source-name">{member.email}</span>
                 <span className="source-meta">{memberNote(member, now)}</span>
+                {member.last_synced_at && (
+                  <time className="source-meta" dateTime={member.last_synced_at}>
+                    Данные от {clockIn(member.last_synced_at, tz)}
+                  </time>
+                )}
               </span>
             </li>
           ))}
@@ -62,6 +72,7 @@ export function TeamPanel({
         {inviteOpen ? (
           <input
             className="invite-input"
+            aria-label="Ссылка для приглашения"
             readOnly
             value={inviteUrl(team)}
             onFocus={(event) => event.target.select()}
@@ -69,8 +80,9 @@ export function TeamPanel({
         ) : null}
       </section>
       <section className="panel-block">
-        <p className="eyebrow">ВСТРЕЧИ</p>
-        {meetings.length === 0 ? (
+        <h2 className="panel-title">Встречи</h2>
+        {error && <p className="error" role="alert">{error}</p>}
+        {!error && meetings.length === 0 ? (
           <p className="muted empty-note">Пока нет встреч. Нажмите на зелёный слот на сетке, чтобы назначить.</p>
         ) : (
           <ul className="source-list">
@@ -107,9 +119,12 @@ function inviteUrl(team: Team): string {
   return `${window.location.origin}/join/${team.invite_token}`;
 }
 
-function copyInvite(url: string, setCopied: (value: boolean) => void) {
-  navigator.clipboard
-    .writeText(url)
-    .then(() => setCopied(true))
-    .catch(() => setCopied(false));
+async function copyInvite(url: string, setCopied: (value: boolean) => void) {
+  try {
+    if (!navigator.clipboard) return;
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+  } catch {
+    setCopied(false);
+  }
 }

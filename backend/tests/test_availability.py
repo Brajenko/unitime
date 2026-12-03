@@ -42,7 +42,7 @@ def test_windows_outside_range_are_clipped():
     assert spans(free_to_busy([BusyInterval(T1, T1 + timedelta(hours=1))], T0, T1)) == [(T0, T1)]
 
 
-@settings(max_examples=300)
+@settings(max_examples=300, deadline=None)
 @given(st.lists(st.tuples(st.integers(-120, 1560), st.integers(1, 600)), max_size=8), st.integers(0, 1439))
 def test_minute_is_busy_iff_not_inside_free_window(raw, probe):
     free = [BusyInterval(T0 + timedelta(minutes=start), T0 + timedelta(minutes=start + length)) for start, length in raw]

@@ -1,4 +1,4 @@
-# Модуль занятости
+# Unitime
 
 Веб-приложение: регистрация по email и паролю, команды со ссылкой-приглашением, подключение календарей (Google / Яндекс / Apple или публичная ссылка на .ics), сетка занятости команды. Зелёным подсвечено всё время, куда встанет встреча выбранной длины; при наведении слот достраивается от клетки. Названия событий в базу не пишутся.
 
@@ -14,7 +14,38 @@ docker compose up --build
 
 Откройте [http://localhost:3000](http://localhost:3000).
 
-Одна команда поднимает Postgres, Redis, API, воркер, планировщик (`beat`, опрос календарей раз в 15 минут) и веб.
+Одна команда поднимает PostgreSQL, Redis, миграции, API, `relay`, воркер, планировщик и веб.
+
+## Развёртывание версии защиты
+
+На Linux-хосте нужны Docker Engine, Docker Compose v2 и доступ к реестрам образов и пакетов. Откройте проверенную ревизию и используйте [production-конфигурацию](compose.production.yml). Для нового хоста подготовьте отдельный файл окружения вне репозитория. Сгенерируйте стабильные `APP_SECRET` (не короче 32 символов) и `POSTGRES_PASSWORD` (hex без специальных символов) командами `openssl rand -hex 32` и `openssl rand -hex 24`. Храните оба значения вместе с доступом к резервной копии. Для обновления используйте прежние значения.
+
+По умолчанию веб доступен по `http://localhost:3000`. Для доступа извне настройте HTTPS на обратном прокси и укажите фактический origin в `PUBLIC_URL` без завершающего слеша. Для входа через Google и Яндекс задайте соответствующие client ID и secret, а в консоли провайдера зарегистрируйте callback `<PUBLIC_URL>/api/auth/<provider>/callback`.
+
+```bash
+docker compose --env-file /path/to/unitime.env -f compose.production.yml up -d --build
+docker compose --env-file /path/to/unitime.env -f compose.production.yml ps -a
+curl -fsS http://localhost:3000/api/health
+curl -fsS http://localhost:3000/api/ready
+```
+
+`migrate` должен завершиться с кодом 0. Прочие сервисы работают постоянно. `/api/ready` проверяет доступность PostgreSQL и Redis. Для приёмки подключите тестовый ICS, дождитесь результата импорта и проведите [сценарий защиты](docs/prototype/README.md). Для диагностики выполните `docker compose --env-file /path/to/unitime.env -f compose.production.yml logs --tail=100 migrate api relay worker`.
+
+Перед обновлением снимите копию в защищённый каталог. Пример команд для резервного копирования и восстановления в **новую** базу внутри того же экземпляра PostgreSQL:
+
+```bash
+umask 077
+docker compose --env-file /path/to/unitime.env -f compose.production.yml exec -T postgres \
+  pg_dump -U unitime -Fc unitime > unitime.dump
+docker compose --env-file /path/to/unitime.env -f compose.production.yml exec -T postgres \
+  createdb -U unitime unitime_restore
+docker compose --env-file /path/to/unitime.env -f compose.production.yml exec -T postgres \
+  pg_restore -U unitime -d unitime_restore --exit-on-error < unitime.dump
+```
+
+Для проверки восстановленной БД запустите её на отдельном стенде с прежним `APP_SECRET`. При неудачном обновлении используйте копию схемы и образ предыдущей проверенной версии. Обычный перезапуск сохраняет данные в томах Compose.
+
+GitHub Actions запускает тесты, production-сборку фронтенда и миграции с интеграционными тестами PostgreSQL. [Прогоны CI](https://github.com/Brajenko/unitime/actions/workflows/ci.yml)
 
 ## OAuth-приложения (Google и Яндекс)
 
@@ -79,7 +110,7 @@ OAuth для iCloud Calendar нет. На шаге подключения:
 
 Две встречи одной команды не могут пересекаться: это гарантирует ограничение исключения в Postgres (`EXCLUDE USING gist (team_id WITH =, period WITH &&)`), поэтому при одновременной фиксации одного времени проходит только одна, вторая получает 409.
 
-API: `POST /api/teams/{id}/meetings` (`start`, `end`, `title`), `GET /api/teams/{id}/meetings`, `DELETE /api/meetings/{id}`.
+API: `POST /api/teams/{id}/meetings` (`start`, `end`, `title`, `tz`, `allow_incomplete_data`), `GET /api/teams/{id}/meetings`, `DELETE /api/meetings/{id}`. Если на весь интервал нет подтверждённых данных, первый запрос возвращает `409 availability_unverified` со списком участников и причин. `allow_incomplete_data: true` передаётся после подтверждения пользователем. Конфликт с сохранённой встречей по-прежнему возвращает `409`.
 
 ## Ручные окна (без календаря)
 
@@ -91,7 +122,7 @@ API: `GET/PUT /api/me/availability?date_from&date_to&tz`. PUT заменяет �
 
 ## Кто подключился
 
-Над списком участников показано «Учтено в сетке: N из M». Участники без календарей, с потерянным доступом (`auth_failed`) или с устаревшими данными (старше 30 минут) показаны первыми, а над сеткой появляется предупреждение, что зелёные окна могут быть неверными. Статус участника приходит в `members[].status`: `ok`, `no_calendars`, `auth_failed`, `stale`.
+Участники с непроверенными, недоступными или устаревшими данными показаны первыми. Сервер проверяет диапазон каждого выбранного календаря и считает данные старше 15 минут устаревшими. Клетки с неполным покрытием помечены «!», а карточка слота перечисляет участников и причины. Неразмеченные дни ручного участника тоже отображаются как непроверенные. Время расчёта сетки и время последнего успешного импорта показываются отдельно.
 
 Сетка рисуется в часовом поясе браузера (параметр `tz` у `/api/grid`) и открывается мгновенно из локального кеша с подписью «Данные от ЧЧ:ММ», пока идёт обновление.
 
@@ -105,7 +136,7 @@ API: `GET/PUT /api/me/availability?date_from&date_to&tz`. PUT заменяет �
 cd backend
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.lock
 pytest
 ```
 

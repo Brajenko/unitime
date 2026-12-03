@@ -6,7 +6,7 @@ type Stored = { key: string; grid: GridResponse };
 
 /** Последняя сетка пользователя: открываем страницу мгновенно, пока идёт обновление. */
 export function cacheKey(teamId: string | null, settings: GridSettings, tz: string): string {
-  return JSON.stringify([teamId, settings, tz]);
+  return JSON.stringify([3, teamId, settings, tz]);
 }
 
 export function loadCachedGrid(userId: string, key: string): GridResponse | null {

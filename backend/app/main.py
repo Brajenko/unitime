@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from redis import Redis, RedisError
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.api.auth import router as auth_router
@@ -10,6 +13,9 @@ from app.api.connections import router as connections_router
 from app.api.grid import router as grid_router
 from app.api.meetings import router as meetings_router
 from app.api.teams import router as teams_router
+from app.db import engine
+
+readiness_redis = Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
 
 
 @asynccontextmanager
@@ -37,6 +43,16 @@ def create_app() -> FastAPI:
     @application.get("/health")
     @application.get("/api/health")
     def health():
+        return {"ok": True}
+
+    @application.get("/api/ready")
+    def ready():
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            readiness_redis.ping()
+        except (SQLAlchemyError, RedisError) as error:
+            raise HTTPException(status_code=503, detail="Хранилища ещё не готовы") from error
         return {"ok": True}
 
     return application

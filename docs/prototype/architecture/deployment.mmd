@@ -1,0 +1,27 @@
+flowchart LR
+    Browser["Браузер"]
+    subgraph Host["Docker-хост рабочей конфигурации"]
+        subgraph Compose["Проект Docker Compose"]
+            Web["Nginx и React"]
+            API["FastAPI"]
+            Migrate["Одноразовый Alembic"]
+            Relay["Relay"]
+            Worker["Celery worker"]
+            Beat["Celery Beat"]
+            PostgreSQL[("PostgreSQL и постоянный том")]
+            Redis[("Redis и постоянный том")]
+        end
+    end
+    Calendars["Внешние календарные провайдеры"]
+    Browser -->|"HTTP(S) через веб-вход"| Web
+    Web -->|"HTTP /api"| API
+    Migrate --> PostgreSQL
+    API --> PostgreSQL
+    API --> Redis
+    Relay --> PostgreSQL
+    Relay --> Redis
+    Worker --> Redis
+    Worker --> PostgreSQL
+    Beat --> Redis
+    API -->|"OAuth и выбор календарей"| Calendars
+    Worker -->|"HTTPS"| Calendars

@@ -34,6 +34,7 @@ class GridCell:
     day: str
     slot_start: bool = False
     in_slot: bool = False
+    busy_user_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,8 @@ def overlay(
     now: datetime,
     spec: GridSpec | None = None,
     coverage: list[list[BusyInterval] | None] | None = None,
+    count_known_busy: bool = False,
+    user_ids: list[str] | None = None,
 ) -> OverlayResult:
     """Сетка занятости. Источник — участник: он занят, если занят в любом из своих календарей.
 
@@ -69,20 +72,26 @@ def overlay(
         day_end = datetime.combine(day, window.time_end, tzinfo=window.tz)
         while cursor + step <= day_end:
             end = cursor + step
-            counted = [
-                intervals for intervals, spans in zip(merged, known) if spans is None or _covers(spans, cursor, end)
-            ]
-            free_count = sum(1 for intervals in counted if not _overlaps(intervals, cursor, end))
+            free_count = counted = 0
+            busy_users = []
+            for index, (intervals, spans) in enumerate(zip(merged, known)):
+                busy = _overlaps(intervals, cursor, end)
+                if spans is None or _covers(spans, cursor, end) or (count_known_busy and busy):
+                    counted += 1
+                    free_count += not busy
+                    if busy and user_ids is not None:
+                        busy_users.append(user_ids[index])
             cells.append(
                 GridCell(
                     start=cursor,
                     end=end,
                     free_count=free_count,
-                    total=len(counted),
+                    total=counted,
                     day_index=day_index,
                     hour=cursor.hour,
                     minute=cursor.minute,
                     day=day.isoformat(),
+                    busy_user_ids=tuple(busy_users),
                 )
             )
             cursor = end
@@ -105,8 +114,9 @@ def default_grid_spec(today: date) -> GridSpec:
 
 
 def parse_clock(value: str) -> time:
-    parts = value.split(":")
-    return time(int(parts[0]), int(parts[1]))
+    if len(value) != 5 or value[2] != ":":
+        raise ValueError("Время в формате ЧЧ:ММ")
+    return time.fromisoformat(value)
 
 
 def validate_grid_spec(
@@ -124,7 +134,7 @@ def validate_grid_spec(
         raise ValueError("Длительность слота задана неверно")
     if slot_minutes < step_minutes or slot_minutes % step_minutes != 0:
         raise ValueError("Длительность слота должна быть кратна шагу сетки")
-    if date_to < date_from:
+    if date_to < date_from or date_to == date.max:
         raise ValueError("Дата начала должна быть не позже даты конца")
     span = (date_to - date_from).days + 1
     if span > Constants.MAX_RANGE_DAYS:

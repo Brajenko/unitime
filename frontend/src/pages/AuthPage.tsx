@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { login, register } from "../api";
+import { Brand } from "../Brand";
 
 // После успешного входа App сам переводит на адрес из ?next= (см. LoginRedirect в App.tsx).
 export function AuthPage({ onAuthed }: { onAuthed: () => Promise<unknown> }) {
@@ -23,9 +24,9 @@ export function AuthPage({ onAuthed }: { onAuthed: () => Promise<unknown> }) {
   return (
     <div className="page">
       <div className="card wizard">
-        <p className="eyebrow">{mode === "login" ? "ВХОД" : "РЕГИСТРАЦИЯ"}</p>
-        <h1 className="wizard-title">{mode === "login" ? "Войти в сервис" : "Создать аккаунт"}</h1>
-        {error ? <p className="error">{error}</p> : null}
+        <Brand />
+        <h1 className="wizard-title">{mode === "login" ? "Войти в Unitime" : "Создать аккаунт"}</h1>
+        {error ? <p className="error" role="alert">{error}</p> : null}
         <form className="stack" onSubmit={submit}>
           <label className="field">
             Email

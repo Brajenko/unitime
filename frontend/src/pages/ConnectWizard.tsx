@@ -1,3 +1,4 @@
+import { Brand } from "../Brand";
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { connectApple, connectLink, fetchConnection, selectCollections } from "../api";
@@ -34,7 +35,7 @@ export function ConnectWizard() {
   return (
     <div className="page">
       <div className="card wizard">
-        <p className="eyebrow">ПОДКЛЮЧЕНИЕ</p>
+        <Brand />
         <h1 className="wizard-title">Подключить календарь</h1>
         {error ? <p className="error">{error}</p> : null}
         {step === "tiles" ? <Tiles onApple={() => setStep("apple")} onLink={() => setStep("link")} /> : null}
@@ -178,7 +179,7 @@ function SelectForm(props: {
 }) {
   return (
     <div className="stack">
-      <p className="muted">Отметьте календари, из которых брать занятость.</p>
+      <p className="muted">Выберите календари. Unitime импортирует только занятость.</p>
       <ul className="check-list">
         {props.connection.collections.map((item) => (
           <li key={item.id}>
@@ -193,10 +194,6 @@ function SelectForm(props: {
           </li>
         ))}
       </ul>
-      <label className="toggle-row">
-        <input type="checkbox" checked disabled />
-        Показывать только занятость, без названий событий
-      </label>
       <div className="row-actions">
         <button type="button" className="text-btn" onClick={props.onBack}>
           Назад

@@ -8,8 +8,7 @@ from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.orm import Session
 
 from app.domain import BusyInterval, merge_intervals
-from app.models import AvailabilityWindow
-from app.services import cache
+from app.models import AppUser, AvailabilityWindow
 
 
 def validate_windows(windows: list[BusyInterval], range_start: datetime, range_end: datetime) -> None:
@@ -35,17 +34,23 @@ def replace_availability(
     windows: list[BusyInterval],
 ) -> list[BusyInterval]:
     validate_windows(windows, range_start, range_end)
-    session.execute(
+    session.get(AppUser, user_id, with_for_update=True)
+    removed = session.scalars(
         delete(AvailabilityWindow).where(
             AvailabilityWindow.user_id == user_id,
             AvailabilityWindow.period.op("&&")(Range(range_start, range_end, bounds="[)")),
-        )
+        ).returning(AvailabilityWindow.period)
     )
     merged = merge_intervals(windows)
-    for item in merged:
+    retained = []
+    for period in removed:
+        if period.lower < range_start:
+            retained.append(BusyInterval(period.lower, range_start))
+        if period.upper > range_end:
+            retained.append(BusyInterval(range_end, period.upper))
+    for item in merge_intervals([*retained, *merged]):
         session.add(AvailabilityWindow(user_id=user_id, period=Range(item.start, item.end, bounds="[)")))
     session.flush()
-    cache.bump_user(user_id)
     return merged
 
 
