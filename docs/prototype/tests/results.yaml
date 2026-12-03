@@ -87,3 +87,67 @@ runs:
     actual: Занятое окно исключено при сбое второго источника. Следующее окно потребовало подтверждение, встреча прочитана участником, пересекающийся запрос отклонён.
     evidence:
       - {label: Автоматическая проверка частичной потери доступа, ref: ../../../backend/tests/test_api_integration.py}
+  - id: R-788EA15-EDGE
+    case_id: T-02
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Python 3.12 и чистая PostgreSQL 16 в изолированном production Compose.
+    status: pass
+    actual: После очистки дня сохранились оба отрезка ручной доступности за пределами этого дня, включая 00:00–01:00 следующего дня. Миграции и alembic check прошли.
+    evidence:
+      - {label: Лог теста ручных окон через полночь, ref: evidence/788ea15-api.txt}
+  - id: R-788EA15-RISK
+    case_id: T-03
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Python 3.12 и та же отдельная PostgreSQL 16.
+    status: pass
+    actual: Занятое время учтено при частичной потере доступа. Без подтверждения API вернул 409, после подтверждения сохранил встречу. Воркер сохранил прежнее покрытие неисправного источника. При конкурентной фиксации прошёл один из двух запросов.
+    evidence:
+      - {label: Лог проверки частичного сбоя Google и конкурентной фиксации, ref: evidence/788ea15-api.txt}
+  - id: R-788EA15-POINTER
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, изолированный production Compose.
+    status: blocked
+    actual: Импорт ICS завершился после возобновления воркера. При переходе указателем между ячейками открытая подсказка перехватила наведение на следующий слот. Повторный прогон выбрал слот с клавиатуры.
+    evidence:
+      - {label: Лог остановки на наведении, ref: evidence/788ea15-pointer.txt}
+  - id: R-788EA15-A
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, изолированный production Compose и два тестовых профиля.
+    status: pass
+    actual: На 4 декабря найдено окно 10:00–10:30 МСК. После импорта ICS и ручной разметки капитан выбрал его клавиатурой и сохранил встречу. Второй участник открыл встречу после перезагрузки. Интерфейс проверен на 375, 768 и 1280 px.
+    evidence:
+      - {label: Набор A после перезагрузки, ref: evidence/788ea15-meeting-a.png}
+      - {label: Лог браузерных прогонов, ref: evidence/788ea15-browser.txt}
+  - id: R-788EA15-B
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, тот же production Compose и отдельная команда.
+    status: pass
+    actual: На 7 декабря найдено окно 11:00–11:30 МСК. Встреча сохранена и видна второму участнику после перезагрузки. Интерфейс проверен на 375, 768 и 1280 px.
+    evidence:
+      - {label: Набор B после перезагрузки, ref: evidence/788ea15-meeting-b.png}
+      - {label: Лог браузерных прогонов, ref: evidence/788ea15-browser.txt}
+  - id: R-788EA15-A-REPEAT
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, тот же стенд, новые профили и пустая команда.
+    status: pass
+    actual: Та же автоматизация повторила набор A на 4 декабря с ожидаемым окном 10:00–10:30 МСК. Встреча повторно открылась у второго участника.
+    evidence:
+      - {label: Повтор набора A после перезагрузки, ref: evidence/788ea15-meeting-a-repeat.png}
+      - {label: Исходный браузерный прогон и повтор, ref: evidence/788ea15-browser.txt}
+  - id: R-788EA15-INDEPENDENT
+    case_id: T-04
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Тот же изолированный production Compose и набор A.
+    status: blocked
+    actual: Для независимой приёмки набор A ещё должен повторить другой участник команды. Технический повтор уже прошёл в R-788EA15-A-REPEAT.

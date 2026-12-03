@@ -1,0 +1,41 @@
+Build: 788ea1517c60f94cc454a76e706723e36ef1f1b8
+ Container unitime-proof-788ea15-api-run-d90b9c05aff5 Creating 
+ Container unitime-proof-788ea15-api-run-d90b9c05aff5 Created 
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial schema
+INFO  [alembic.runtime.migration] Running upgrade 0001_initial -> 0002_users_teams, users with credentials, teams, team members
+INFO  [alembic.runtime.migration] Running upgrade 0002_users_teams -> 0003_meetings, meetings: зафиксированные встречи команды
+INFO  [alembic.runtime.migration] Running upgrade 0003_meetings -> 0004_availability, availability_windows: свободные окна, отмеченные вручную
+INFO  [alembic.runtime.migration] Running upgrade 0002_users_teams -> 0003_quest8_sync_jobs, Track calendar sync jobs and pending publication.
+INFO  [alembic.runtime.migration] Running upgrade 0003_quest8_sync_jobs, 0004_availability -> 0005_merge_sync_availability, Merge the sync job and availability migration branches.
+INFO  [alembic.runtime.migration] Running upgrade 0005_merge_sync_availability -> 0006_calendar_coverage, Track confirmed availability per selected calendar.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
+No new upgrade operations detected.
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3.12
+hypothesis profile 'default'
+rootdir: /app
+configfile: pytest.ini
+plugins: hypothesis-6.170.27, anyio-4.16.0
+collecting ... collected 4 items
+
+tests/test_api_integration.py::test_editing_one_day_preserves_neighboring_manual_windows PASSED [ 25%]
+tests/test_api_integration.py::test_unverified_calendar_requires_confirmation_and_preserves_known_busy PASSED [ 50%]
+tests/test_api_integration.py::test_worker_partial_google_failure_preserves_previous_snapshot PASSED [ 75%]
+tests/test_api_integration.py::test_meeting_concurrent_fix_only_one_wins PASSED [100%]
+
+=============================== warnings summary ===============================
+tests/test_api_integration.py::test_editing_one_day_preserves_neighboring_manual_windows
+  /usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 4 passed, 1 warning in 46.42s =========================
