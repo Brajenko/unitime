@@ -20,7 +20,7 @@ docker compose up --build
 
 На Linux-хосте нужны Docker Engine, Docker Compose v2 и доступ к реестрам образов и пакетов. Откройте проверенную ревизию и используйте [production-конфигурацию](compose.production.yml). Для нового хоста подготовьте отдельный файл окружения вне репозитория. Сгенерируйте стабильные `APP_SECRET` (не короче 32 символов) и `POSTGRES_PASSWORD` (hex без специальных символов) командами `openssl rand -hex 32` и `openssl rand -hex 24`. Храните оба значения вместе с доступом к резервной копии. Для обновления используйте прежние значения.
 
-По умолчанию веб доступен по `http://localhost:3000`. Для доступа извне настройте HTTPS на обратном прокси и укажите фактический origin в `PUBLIC_URL` без завершающего слеша. Для входа через Google и Яндекс задайте соответствующие client ID и secret, а в консоли провайдера зарегистрируйте callback `<PUBLIC_URL>/api/auth/<provider>/callback`.
+По умолчанию веб доступен по `http://localhost:3000`. Для доступа извне настройте HTTPS на обратном прокси и укажите фактический origin в `PUBLIC_URL` без завершающего слеша. Для подключения Google задайте client ID и secret и зарегистрируйте callback `<PUBLIC_URL>/api/auth/google/callback`.
 
 ```bash
 docker compose --env-file /path/to/unitime.env -f compose.production.yml up -d --build
@@ -47,9 +47,7 @@ docker compose --env-file /path/to/unitime.env -f compose.production.yml exec -T
 
 GitHub Actions запускает тесты, production-сборку фронтенда и миграции с интеграционными тестами PostgreSQL. [Прогоны CI](https://github.com/Brajenko/unitime/actions/workflows/ci.yml)
 
-## OAuth-приложения (Google и Яндекс)
-
-Это не хостинг. Нужны только клиентский id и секрет, как у любого «Войти через …».
+## Подключение календарей
 
 ### Google
 
@@ -70,19 +68,9 @@ GOOGLE_REDIRECT_URI=http://localhost:3000/api/auth/google/callback
 
 ### Яндекс
 
-1. Зарегистрируйте приложение на [oauth.yandex.ru](https://oauth.yandex.ru/).
-2. Тип: для авторизации пользователей, платформа Web.
-3. Redirect URI: `http://localhost:3000/api/auth/yandex/callback`
-4. Права: `calendar:all` и `login:email`.
-5. В `.env`:
-
-```
-YANDEX_CLIENT_ID=...
-YANDEX_CLIENT_SECRET=...
-YANDEX_REDIRECT_URI=http://localhost:3000/api/auth/yandex/callback
-```
-
-После входа сервис ходит в CalDAV `https://caldav.yandex.ru` с заголовком `Authorization: OAuth …`.
+1. В [Яндекс ID](https://id.yandex.ru/security/app-passwords) создайте пароль приложения для Календаря.
+2. В Unitime выберите **+ Календарь → Яндекс** и введите email Яндекса и пароль приложения.
+3. Отметьте нужные календари и нажмите **Подключить**.
 
 ### Apple
 

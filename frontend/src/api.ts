@@ -67,8 +67,8 @@ export function fetchProviders(): Promise<ProviderInfo[]> {
   return request("/api/providers");
 }
 
-export function connectApple(email: string, appPassword: string): Promise<Connection> {
-  return request("/api/connections/apple", {
+export function connectWithPassword(email: string, appPassword: string, provider: "apple" | "yandex"): Promise<Connection> {
+  return request(provider === "apple" ? "/api/connections/apple" : "/api/connections/yandex/password", {
     method: "POST",
     body: JSON.stringify({ email, app_password: appPassword }),
   });

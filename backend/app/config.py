@@ -20,7 +20,6 @@ class Settings(BaseSettings):
 
     yandex_client_id: str = ""
     yandex_client_secret: str = ""
-    yandex_redirect_uri: str = "http://localhost:3000/api/auth/yandex/callback"
 
     def require_secret(self) -> None:
         """Без нормального ключа шифрования сервис не стартует: иначе токены лежали бы под известным ключом."""
