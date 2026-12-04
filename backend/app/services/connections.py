@@ -62,11 +62,11 @@ def create_oauth_connection(session: Session, user_id: uuid.UUID, provider: str,
     return connection
 
 
-def create_apple_connection(session: Session, user_id: uuid.UUID, email: str, app_password: str) -> CalendarConnection:
+def create_password_connection(session: Session, user_id: uuid.UUID, provider: str, email: str, app_password: str) -> CalendarConnection:
     secret = {"email": email, "app_password": app_password}
     connection = CalendarConnection(
         user_id=user_id,
-        provider=Provider.APPLE,
+        provider=provider,
         auth_kind=AuthKind.APP_PASSWORD,
         status=ConnectionStatus.PENDING,
         encrypted_secret=secret_box.encrypt(secret),
@@ -107,6 +107,8 @@ def select_collections(
     session: Session, connection_id: uuid.UUID, selected_ids: list[uuid.UUID], user_id: uuid.UUID
 ) -> CalendarConnection:
     connection = get_connection(session, connection_id, user_id)
+    if not connection.collections:
+        raise ValueError(connection.last_error or "Провайдер не вернул доступных календарей.")
     selected = set(selected_ids)
     for collection in connection.collections:
         collection.selected = collection.id in selected

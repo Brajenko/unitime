@@ -45,7 +45,7 @@ class SyncJobOut(BaseModel):
     error: str | None
 
 
-class AppleConnectIn(BaseModel):
+class CalendarPasswordIn(BaseModel):
     email: str
     app_password: str = Field(min_length=8)
 

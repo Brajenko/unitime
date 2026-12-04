@@ -12,7 +12,6 @@ x-backend: &backend
     GOOGLE_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:3000}/api/auth/google/callback
     YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
     YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
-    YANDEX_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:3000}/api/auth/yandex/callback
 
 x-backend-dependencies: &backend-dependencies
   postgres:
