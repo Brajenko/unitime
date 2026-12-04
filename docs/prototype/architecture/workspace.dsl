@@ -18,7 +18,7 @@ workspace "Unitime" "Контекст и контейнеры прототипа
         web -> api "Проксирует запросы интерфейса" "HTTP/JSON"
         api -> db "Читает данные, записывает встречи и задания синка" "PostgreSQL/TCP"
         api -> redis "Читает сессии и кеш сетки" "RESP/TCP"
-        api -> providers "Получает OAuth-токены и список календарей" "HTTPS, OAuth 2.0, CalDAV"
+        api -> providers "Получает токены Google и списки календарей" "HTTPS, OAuth 2.0, CalDAV"
         relay -> db "Выбирает задания и отмечает публикацию" "PostgreSQL/TCP"
         relay -> redis "Публикует задание" "RESP/TCP"
         worker -> redis "Получает и подтверждает сообщения" "RESP/TCP"

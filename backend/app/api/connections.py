@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+
+import httpx
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -9,9 +11,9 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters import google, yandex
+from app.adapters.caldav_client import CalDavAuthError, CalDavError
+from app.adapters import google
 from app.adapters.google import GoogleOAuthNotConfigured
-from app.adapters.yandex import YandexOAuthNotConfigured
 from app.config import settings
 from app.api.deps import current_user
 from app.db import get_db
@@ -19,12 +21,12 @@ from app.domain import Constants as DomainConstants
 from app.models import AppUser, CalendarConnection, Provider, SyncJob, SyncStatus
 from app.adapters.link import LinkError
 from app.schemas import (
-    AppleConnectIn, ConnectionOut, LinkConnectIn, SelectCollectionsIn,
+    CalendarPasswordIn, ConnectionOut, LinkConnectIn, SelectCollectionsIn,
     SyncAccepted, SyncJobOut, SyncResult,
 )
 from app.services import oauth_state
 from app.services.connections import (
-    create_apple_connection,
+    create_password_connection,
     create_link_connection,
     create_oauth_connection,
     delete_connection,
@@ -54,7 +56,7 @@ def _serialize(connection) -> ConnectionOut:
 def providers():
     return [
         {"id": Provider.GOOGLE, "name": "Google", "oauth": True},
-        {"id": Provider.YANDEX, "name": "Яндекс", "oauth": True},
+        {"id": Provider.YANDEX, "name": "Яндекс", "oauth": False},
         {"id": Provider.APPLE, "name": "Apple", "oauth": False},
         {"id": Provider.LINK, "name": "Ссылка на календарь", "oauth": False},
     ]
@@ -82,31 +84,28 @@ def google_start(user: AppUser = Depends(current_user)):
     return RedirectResponse(url)
 
 
-@router.get("/connections/yandex/start")
-def yandex_start(user: AppUser = Depends(current_user)):
-    try:
-        url = yandex.authorization_url(oauth_state.put_state(Provider.YANDEX, str(user.id)))
-    except YandexOAuthNotConfigured:
-        return RedirectResponse(f"{settings.public_url}/connect?error=yandex_config")
-    return RedirectResponse(url)
-
-
 @router.get("/auth/google/callback")
 def google_callback(code: str | None = None, state: str | None = None, error: str | None = None, db: Session = Depends(get_db)):
     return _oauth_callback(Provider.GOOGLE, code, state, error, db, google.exchange_code)
 
 
-@router.get("/auth/yandex/callback")
-def yandex_callback(code: str | None = None, state: str | None = None, error: str | None = None, db: Session = Depends(get_db)):
-    return _oauth_callback(Provider.YANDEX, code, state, error, db, yandex.exchange_code)
-
-
 @router.post("/connections/apple", response_model=ConnectionOut)
-def apple_connect(body: AppleConnectIn, user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
+def apple_connect(body: CalendarPasswordIn, user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
     try:
-        connection = create_apple_connection(db, user.id, body.email.strip(), body.app_password.strip())
+        connection = create_password_connection(db, user.id, Provider.APPLE, body.email.strip(), body.app_password.strip())
     except Exception as error:
         raise HTTPException(status_code=401, detail="Не удалось войти в iCloud. Проверьте email и пароль приложения.") from error
+    return _serialize(connection)
+
+
+@router.post("/connections/yandex/password", response_model=ConnectionOut)
+def yandex_password_connect(body: CalendarPasswordIn, user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        connection = create_password_connection(db, user.id, Provider.YANDEX, body.email.strip(), body.app_password.strip())
+    except CalDavAuthError as error:
+        raise HTTPException(status_code=401, detail="Яндекс отклонил логин или пароль приложения для Календаря.") from error
+    except (CalDavError, httpx.HTTPError) as error:
+        raise HTTPException(status_code=502, detail="Не удалось получить список календарей Яндекса.") from error
     return _serialize(connection)
 
 
@@ -131,6 +130,8 @@ def patch_collections(
         connection = select_collections(db, connection_id, ids, user.id)
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Подключение не найдено") from error
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     return _serialize(connection)
 
 
@@ -202,6 +203,8 @@ def sync_status(
 
 def _oauth_callback(provider: str, code: str | None, state: str | None, error: str | None, db, exchange) -> RedirectResponse:
     frontend = f"{settings.public_url}/connect"
+    if error == "invalid_scope":
+        return RedirectResponse(f"{frontend}?error=invalid_scope")
     if error or not code or not state:
         return RedirectResponse(f"{frontend}?error=oauth")
     payload_state = oauth_state.pop_state(state)
