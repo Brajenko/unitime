@@ -12,6 +12,7 @@ workspace "Unitime" "Контекст и контейнеры прототипа
             worker = container "Воркер" "Получает интервалы и фиксирует покрытие и результат импорта." "Celery"
             beat = container "Планировщик" "Периодически запускает постановку синков." "Celery Beat"
         }
+        unitime -> providers "Получает список календарей и читает занятость" "HTTPS, OAuth 2.0, CalDAV, FreeBusy, ICS"
         captain -> web "Создаёт команду и фиксирует слот" "HTTP(S)"
         member -> web "Вступает, задаёт занятость и читает встречу" "HTTP(S)"
         web -> api "Проксирует запросы интерфейса" "HTTP/JSON"

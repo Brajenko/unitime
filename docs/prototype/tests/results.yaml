@@ -15,11 +15,12 @@ cases:
     feature_ids: [US-07]
     kind: edge
     method: automated
-    risk_ref: R1
-    preconditions: [Пользователь имеет ручное окно через полночь.]
-    inputs: {Окно: '23:00–01:00'}
+    preconditions: [У пользователя два ручных окна на границах очищаемого дня D.]
+    inputs:
+      Первое окно: '23:00 предыдущего дня – 01:00 дня D'
+      Второе окно: '23:00 дня D – 01:00 следующего дня'
     steps:
-      - {action: Очистить первый день., expected: Отрезок 00:00–01:00 следующего дня остаётся.}
+      - {action: Очистить окна дня D., expected: День D пуст. Остаются 23:00–00:00 предыдущего дня и 00:00–01:00 следующего.}
   - id: T-03
     scenario_id: S-01
     feature_ids: [US-09b, US-10, US-11, US-13]
@@ -59,6 +60,38 @@ cases:
     inputs: {Провайдеры: 'Google, Яндекс и Apple; по одному событию с уникальным названием'}
     steps:
       - {action: Подключить каждого провайдера и выбрать календарь., expected: Занятость импортируется по выбранному календарю. В дампе и журнале названия события и открытых секретов нет.}
+  - id: T-06-G
+    scenario_id: S-01
+    feature_ids: [US-04]
+    kind: normal
+    method: ui
+    preconditions: [Google Calendar API и OAuth-клиент настроены. Тестовому аккаунту разрешён вход.]
+    inputs: {Календарь: 'Один выбранный календарь Google', Диапазон: '4–17 декабря 2026 года, МСК'}
+    steps:
+      - {action: Войти через Google в мастере подключения Unitime., expected: После возврата открывается список календарей.}
+      - {action: Выбрать один календарь и нажать «Подключить»., expected: Источник появляется в блоке «Моя занятость». Импорт завершается.}
+      - {action: Сравнить интервалы FreeBusy и интервалы в базе Unitime за проверяемый диапазон., expected: Все интервалы совпадают.}
+  - id: T-06-PRIVACY
+    scenario_id: S-01
+    feature_ids: [US-04]
+    kind: normal
+    method: ui
+    preconditions: [Подключён учебный Google Календарь. Есть доступ к дампу и журналам тестового стенда.]
+    inputs: {Название события: 'UNITIME-PRIVACY-1204', Интервал: '8 декабря 2026 года, 20:00–20:30 МСК', Статус: Занят}
+    steps:
+      - {action: Создать учебное событие и обновить импорт в Unitime., expected: Интервал в сетке помечен занятым.}
+      - {action: Поискать точное название события в дампе базы и журналах сервиса., expected: Совпадений нет.}
+  - id: T-07
+    scenario_id: S-01
+    feature_ids: [US-19, US-09b]
+    kind: normal
+    method: ui
+    preconditions: [В Unitime подключён Google. Есть рабочая ссылка на календарь App X в формате ICS.]
+    inputs: {Диапазон: '4–10 декабря 2026 года, МСК', Часы сетки: '09:00–21:00', Шаг и длительность: 30 минут}
+    steps:
+      - {action: Добавить App X через «Ссылка на календарь» и дождаться импорта., expected: App X отображается как подключённый источник.}
+      - {action: Сравнить интервалы из App X с базой Unitime., expected: Все интервалы совпадают.}
+      - {action: Проверить сетку для обоих источников., expected: Ни одна занятая ячейка не предлагается как начало свободного слота.}
 runs:
   - id: R-A
     case_id: T-01
@@ -151,3 +184,57 @@ runs:
     environment: Тот же изолированный production Compose и набор A.
     status: blocked
     actual: Для независимой приёмки набор A ещё должен повторить другой участник команды. Технический повтор уже прошёл в R-788EA15-A-REPEAT.
+  - id: R-6D1BE65-GOOGLE
+    case_id: T-06-G
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Локальный Docker Compose, Google Calendar API и PostgreSQL.
+    status: pass
+    actual: Вход завершился, один календарь выбран и синхронизирован. За 4–17 декабря 5 из 5 интервалов Google совпали с базой Unitime. Пропущенных и лишних интервалов нет.
+    evidence:
+      - {label: Сверка Google FreeBusy и базы Unitime, ref: evidence/6d1be65-calendar-imports.txt}
+  - id: R-6D1BE65-APP-X
+    case_id: T-07
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Локальный Docker Compose, App X через ICS и подключённый Google Календарь.
+    status: pass
+    actual: За 4–10 декабря 8 из 8 интервалов App X совпали с базой Unitime. Занятость обоих источников учтена в сетке с шагом 30 минут. Занятые ячейки исключены из свободных слотов.
+    evidence:
+      - {label: Сверка App X и общей сетки, ref: evidence/6d1be65-calendar-imports.txt}
+  - id: R-6D1BE65-GOOGLE-PRIVACY
+    case_id: T-06-PRIVACY
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Локальный Docker Compose, тестовое событие в подключённом Google Календаре.
+    status: pass
+    actual: Google вернул занятость 8 декабря с 20:00 до 20:30 МСК. Unitime сохранил интервал и исключил ячейку из свободных слотов. Поиск контрольного названия в дампе и журналах дал 0 совпадений.
+    evidence:
+      - {label: Проверка контрольного события Google, ref: evidence/6d1be65-calendar-imports.txt}
+  - id: R-6D1BE65-DEMO-A
+    case_id: T-01
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Встроенный браузер, два раздельных сеанса, изолированный production Compose.
+    status: pass
+    actual: Участник вступил по приглашению и отметил ручное окно. После импорта CalendarLabs капитан зафиксировал встречу 7 декабря с 10:00 до 10:30 МСК. Второй участник увидел её после перезагрузки.
+    evidence:
+      - {label: Репетиция набора A, ref: evidence/6d1be65-defense-rehearsal.txt}
+  - id: R-6D1BE65-DEMO-B
+    case_id: T-01
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Встроенный браузер, два раздельных сеанса, изолированный production Compose.
+    status: pass
+    actual: Во второй команде до разметки была видна подсказка «Без данных». После сохранения ручного окна капитан зафиксировал встречу 8 декабря с 11:00 до 11:30 МСК. Второй участник увидел её после перезагрузки.
+    evidence:
+      - {label: Репетиция набора B, ref: evidence/6d1be65-defense-rehearsal.txt}
+  - id: R-6D1BE65-EDGE
+    case_id: T-02
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Python 3.12 и чистая PostgreSQL 16 в отдельной временной сети Docker.
+    status: pass
+    actual: После очистки дня D ручных окон в нём нет. Сохранились 23:00–00:00 предыдущего дня и 00:00–01:00 следующего. Миграции и alembic check прошли.
+    evidence:
+      - {label: Результат граничной проверки, ref: evidence/6d1be65-edge.txt}

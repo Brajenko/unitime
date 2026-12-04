@@ -8,8 +8,8 @@ scenarios:
     verification:
       preconditions: [Стенд готов, два отдельных профиля браузера, доступен учебный ICS.]
       inputs:
-        Набор A: Свободное окно 10:00–10:30 МСК.
-        Набор B: Свободное окно 11:00–11:30 МСК.
+        Набор A: Свободное окно 7 декабря 2026 года, 10:00–10:30 МСК.
+        Набор B: Свободное окно 8 декабря 2026 года, 11:00–11:30 МСК.
       steps:
         - action: Капитан создаёт команду и копирует приглашение.
           expected: В профиле капитана видна команда, ссылка открывает вступление.
@@ -19,28 +19,390 @@ scenarios:
           expected: Встреча видна в списке команды и в календаре.
         - action: Участник перезагружает страницу и открывает список встреч.
           expected: Сохранённая встреча видна из второго аккаунта.
+activities:
+  - id: A
+    title: "Собрать команду"
+    tasks:
+      - {id: A1, title: "Создать команду"}
+      - {id: A2, title: "Пригласить участника"}
+  - id: B
+    title: "Предоставить занятость"
+    tasks:
+      - {id: B1, title: "Подключить источник"}
+      - {id: B2, title: "Выбрать календари"}
+      - {id: B3, title: "Отметить окна"}
+  - id: C
+    title: "Найти общее окно"
+    tasks:
+      - {id: C1, title: "Открыть и настроить сетку"}
+      - {id: C2, title: "Проверить данные участников"}
+  - id: D
+    title: "Зафиксировать встречу"
+    tasks:
+      - {id: D1, title: "Выбрать время"}
+      - {id: D2, title: "Оповестить команду"}
+  - id: E
+    title: "Поддерживать актуальность"
+    tasks:
+      - {id: E1, title: "Пересчитать или повторить встречу"}
+      - {id: E2, title: "Управлять доступом"}
 features:
-  - {id: US-01, title: Создать команду и приглашение, role: Капитан, expected: Ссылка копируется и приводит в созданную команду., priority: must, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: []}
-  - {id: US-02, title: Вступить по ссылке, role: Участник, expected: После входа участник отображается в команде., priority: must, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-01]}
-  - {id: US-03, title: Запустить поиск слота без роли администратора, role: Участник, expected: Поиск доступен обычному члену команды., priority: should, stage: mvp, status: planned, scenario_id: S-01, depends_on: [US-02, US-09b]}
-  - {id: US-04, title: Подключить Google, role: Участник с календарём Google, expected: Вход и импорт работают на аккаунте Google. Названия событий в БД отсутствуют., priority: must, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-02]}
-  - {id: US-05, title: Подключить Яндекс, role: Участник с календарём Яндекса, expected: Вход и импорт работают на аккаунте Яндекса. Названия событий в БД отсутствуют., priority: must, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-02]}
-  - {id: US-06, title: Подключить iCloud, role: Участник с календарём iCloud, expected: После пароля приложения импортируются интервалы без названий., priority: must, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-02]}
-  - {id: US-06b, title: Получить инструкцию по паролю iCloud, role: Участник, expected: По шагам можно получить пароль приложения и закончить импорт., priority: should, stage: mvp, status: planned, scenario_id: S-01, depends_on: [US-06]}
-  - {id: US-07, title: Отметить окна вручную, role: Участник без календаря, expected: Размеченные вручную окна учитываются наравне с календарными., priority: must, stage: prototype, status: implemented, scenario_id: S-01, depends_on: [US-02]}
-  - {id: US-08, title: Выбрать календари, role: Участник, expected: Сетка учитывает выбранные календари., priority: should, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-04, US-05, US-06]}
-  - {id: US-09, title: Открыть недельную сетку, role: Капитан, expected: Показаны возможные окна выбранной длительности., priority: must, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-01]}
-  - {id: US-09b, title: Найти общее окно по людям команды, role: Капитан, expected: Сетка считает участников и показывает причину неполной занятости., priority: must, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-02, US-09]}
-  - {id: US-10, title: Выяснить кто ещё не подключился, role: Капитан, expected: В списке понятно у кого отсутствуют данные или доступ к календарю., priority: must, stage: prototype, status: implemented, scenario_id: S-01, depends_on: [US-02]}
-  - {id: US-11, title: Видеть свежесть данных, role: Участник, expected: 'Виден момент успешного импорта, устаревшие данные отмечены в сетке и карточке слота.', priority: should, stage: prototype, status: implemented, scenario_id: S-01, depends_on: [US-09b]}
-  - {id: US-12, title: Задать ограничения окна, role: Капитан, expected: Слоты соблюдают заданную границу времени., priority: could, stage: mvp, status: planned, scenario_id: S-01, depends_on: [US-09]}
-  - {id: US-13, title: Зафиксировать встречу, role: Капитан, expected: Сохранённую встречу видно всей команде после перезагрузки., priority: must, stage: prototype, status: implemented, scenario_id: S-01, depends_on: [US-09b]}
-  - {id: US-14, title: Получить подтверждение в Telegram, role: Участник, expected: После фиксации привязанный участник получает подтверждение., priority: should, stage: mvp, status: planned, scenario_id: S-01, depends_on: [US-13]}
-  - {id: US-15, title: Напомнить поимённо, role: Капитан, expected: Напоминание доставлено выбранным неответившим участникам., priority: should, stage: mvp, status: planned, scenario_id: S-01, depends_on: [US-10, US-14]}
-  - {id: US-16, title: Пересчитать окна если пара сдвинулась, role: Участник, expected: Вместо устаревшего окна предлагается новое., priority: should, stage: mvp, status: planned, scenario_id: S-01, depends_on: [US-09b, US-11, US-13]}
-  - {id: US-17, title: Отозвать доступ и удалить данные, role: Участник, expected: После отзыва отсутствуют токен и интервалы подключения., priority: must, stage: mvp, status: planned, scenario_id: S-01, depends_on: [US-08]}
-  - {id: US-18, title: Открыть историю повторных встреч, role: Капитан, expected: Архив прошлых встреч доступен команде., priority: could, stage: mup, status: planned, scenario_id: S-01, depends_on: [US-13]}
-  - {id: US-19, title: Подключить публичную ICS-ссылку, role: Участник, expected: Воркер успешно импортирует занятость по публичной ссылке., priority: should, stage: rat-poc, status: implemented, scenario_id: S-01, depends_on: [US-02]}
+  - id: US-01
+    title: "Создать команду и приглашение"
+    task_id: A1
+    priority: must
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: []
+    test_case_ids: ["T-01", "T-04"]
+    story:
+      role: "Капитан"
+      goal: "Создать команду и приглашение"
+      benefit: "Не собирать состав команды вручную."
+      acceptance:
+        - given: "Капитан вошёл."
+          when: "Создаёт команду и копирует приглашение."
+          then: "Ссылка копируется и приводит в созданную команду."
+  - id: US-02
+    title: "Вступить по ссылке"
+    task_id: A2
+    priority: must
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-01"]
+    test_case_ids: ["T-01"]
+    story:
+      role: "Участник"
+      goal: "Вступить по ссылке"
+      benefit: "Участвовать в поиске общего времени."
+      acceptance:
+        - given: "У приглашённого есть рабочая ссылка."
+          when: "Он открывает ссылку и вступает."
+          then: "После входа участник отображается в команде."
+  - id: US-03
+    title: "Запустить поиск слота без роли администратора"
+    task_id: A1
+    priority: should
+    stage: mvp
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-02", "US-09b"]
+    story:
+      role: "Участник"
+      goal: "Запустить поиск слота без роли администратора"
+      benefit: "Начать согласование без помощи администратора."
+      acceptance:
+        - given: "Пользователь состоит в команде и не является администратором."
+          when: "Он открывает поиск общего окна."
+          then: "Поиск доступен обычному члену команды."
+  - id: US-04
+    title: "Подключить Google"
+    task_id: B1
+    priority: must
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-02"]
+    test_case_ids: ["T-06-G", "T-06-PRIVACY"]
+    verification_note: "Вход и импорт подтверждены. Название контрольного события отсутствует в дампе и журналах."
+    story:
+      role: "Участник с календарём Google"
+      goal: "Подключить Google"
+      benefit: "Передать занятость, сохранив содержание событий в своём календаре."
+      acceptance:
+        - given: "Google API настроен, в учебном календаре есть контрольное событие."
+          when: "Участник входит через Google, выбирает календарь и запускает импорт."
+          then: "Вход и импорт работают на аккаунте Google. Названия событий в БД отсутствуют."
+  - id: US-05
+    title: "Подключить Яндекс"
+    task_id: B1
+    priority: must
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-02"]
+    test_case_ids: ["T-06"]
+    verification_note: "Приёмка на версии защиты ожидает проверки."
+    story:
+      role: "Участник с календарём Яндекса"
+      goal: "Подключить Яндекс"
+      benefit: "Передать занятость автоматически после входа."
+      acceptance:
+        - given: "Настроен OAuth Яндекса и есть тестовое событие."
+          when: "Участник входит, выбирает календарь и запускает импорт."
+          then: "Вход и импорт работают на аккаунте Яндекса. Названия событий в БД отсутствуют."
+  - id: US-06
+    title: "Подключить iCloud"
+    task_id: B1
+    priority: must
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-02"]
+    test_case_ids: ["T-06"]
+    verification_note: "Приёмка на версии защиты ожидает проверки."
+    story:
+      role: "Участник с календарём iCloud"
+      goal: "Подключить iCloud"
+      benefit: "Учесть расписание из iCloud в общем окне."
+      acceptance:
+        - given: "У участника есть пароль приложения и тестовое событие."
+          when: "Он подключает iCloud, выбирает календарь и запускает импорт."
+          then: "После пароля приложения импортируются интервалы без названий."
+  - id: US-06b
+    title: "Получить инструкцию по паролю iCloud"
+    task_id: B1
+    priority: should
+    stage: mvp
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-06"]
+    story:
+      role: "Участник"
+      goal: "Получить инструкцию по паролю iCloud"
+      benefit: "Подключить iCloud самостоятельно."
+      acceptance:
+        - given: "Участник ещё не создал пароль приложения."
+          when: "Он выполняет инструкцию и вводит пароль."
+          then: "По шагам можно получить пароль приложения и закончить импорт."
+  - id: US-07
+    title: "Отметить окна вручную"
+    task_id: B3
+    priority: must
+    stage: prototype
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-02"]
+    test_case_ids: ["T-01", "T-02", "T-04"]
+    story:
+      role: "Участник без календаря"
+      goal: "Отметить окна вручную"
+      benefit: "Участвовать в поиске без подключения календаря."
+      acceptance:
+        - given: "У участника нет выбранного календаря."
+          when: "Он отмечает свободное окно на сетке."
+          then: "Размеченные вручную окна учитываются наравне с календарными."
+        - given: "Два ручных окна пересекают начало и конец дня D."
+          when: "Участник очищает ручные окна дня D."
+          then: "В дне D окон нет. Части обоих окон за его пределами сохраняются."
+  - id: US-08
+    title: "Выбрать календари"
+    task_id: B2
+    priority: should
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-04", "US-05", "US-06"]
+    test_case_ids: ["T-06"]
+    story:
+      role: "Участник"
+      goal: "Выбрать календари"
+      benefit: "Решить, какая часть расписания влияет на командную сетку."
+      acceptance:
+        - given: "В источнике есть два календаря с разной занятостью."
+          when: "Участник выбирает один из них для импорта."
+          then: "Сетка учитывает выбранные календари."
+  - id: US-09
+    title: "Открыть недельную сетку"
+    task_id: C1
+    priority: must
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-01"]
+    test_case_ids: ["T-01"]
+    story:
+      role: "Капитан"
+      goal: "Открыть недельную сетку"
+      benefit: "Найти время для встречи заданной длительности."
+      acceptance:
+        - given: "Для команды есть данные о занятости."
+          when: "Капитан открывает недельную сетку и задаёт длительность."
+          then: "Показаны возможные окна выбранной длительности."
+  - id: US-09b
+    title: "Найти общее окно по людям команды"
+    task_id: C1
+    priority: must
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-02", "US-09"]
+    test_case_ids: ["T-01", "T-03", "T-07"]
+    story:
+      role: "Капитан"
+      goal: "Найти общее окно по людям команды"
+      benefit: "Согласовать время без опроса каждого участника."
+      acceptance:
+        - given: "В команде несколько человек с разной занятостью."
+          when: "Капитан открывает общую сетку и сверяет окно с расписаниями."
+          then: "Сетка считает участников и показывает причину неполной занятости."
+  - id: US-10
+    title: "Выяснить кто ещё не подключился"
+    task_id: C2
+    priority: must
+    stage: prototype
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-02"]
+    test_case_ids: ["T-01", "T-03"]
+    story:
+      role: "Капитан"
+      goal: "Выяснить кто ещё не подключился"
+      benefit: "Понять, кому надо напомнить о занятости."
+      acceptance:
+        - given: "У одного участника есть данные, у другого их нет."
+          when: "Капитан открывает сведения об участниках."
+          then: "В списке понятно у кого отсутствуют данные или доступ к календарю."
+  - id: US-11
+    title: "Видеть свежесть данных"
+    task_id: C2
+    priority: should
+    stage: prototype
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-09b"]
+    test_case_ids: ["T-01", "T-03"]
+    story:
+      role: "Участник"
+      goal: "Видеть свежесть данных"
+      benefit: "Оценить, можно ли полагаться на найденное окно."
+      acceptance:
+        - given: "Есть успешно импортированные и устаревшие данные."
+          when: "Участник открывает сетку и сведения о слоте."
+          then: "Виден момент успешного импорта, устаревшие данные отмечены в сетке и карточке слота."
+  - id: US-12
+    title: "Задать ограничения окна"
+    task_id: C1
+    priority: could
+    stage: mvp
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-09"]
+    story:
+      role: "Капитан"
+      goal: "Задать ограничения окна"
+      benefit: "Получить варианты в пределах удобного времени."
+      acceptance:
+        - given: "В расписании есть окна до и после границы."
+          when: "Капитан задаёт ограничение времени."
+          then: "Слоты соблюдают заданную границу времени."
+  - id: US-13
+    title: "Зафиксировать встречу"
+    task_id: D1
+    priority: must
+    stage: prototype
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-09b"]
+    test_case_ids: ["T-01", "T-03", "T-04"]
+    story:
+      role: "Капитан"
+      goal: "Зафиксировать встречу"
+      benefit: "Сохранить одну договорённость для всей команды."
+      acceptance:
+        - given: "Капитан нашёл подходящий слот."
+          when: "Он сохраняет встречу, участник обновляет страницу."
+          then: "Сохранённую встречу видно всей команде после перезагрузки."
+  - id: US-14
+    title: "Получить подтверждение в Telegram"
+    task_id: D2
+    priority: should
+    stage: mvp
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-13"]
+    story:
+      role: "Участник"
+      goal: "Получить подтверждение в Telegram"
+      benefit: "Узнать о назначении встречи в Telegram."
+      acceptance:
+        - given: "Участник привязал Telegram."
+          when: "Капитан фиксирует встречу."
+          then: "После фиксации привязанный участник получает подтверждение."
+  - id: US-15
+    title: "Напомнить поимённо"
+    task_id: D2
+    priority: should
+    stage: mvp
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-10", "US-14"]
+    story:
+      role: "Капитан"
+      goal: "Напомнить поимённо"
+      benefit: "Получить недостающие данные без общего напоминания."
+      acceptance:
+        - given: "В команде есть участники без данных о занятости."
+          when: "Капитан отправляет напоминание выбранным людям."
+          then: "Напоминание доставлено выбранным неответившим участникам."
+  - id: US-16
+    title: "Пересчитать окна если пара сдвинулась"
+    task_id: E1
+    priority: should
+    stage: mvp
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-09b", "US-11", "US-13"]
+    story:
+      role: "Участник"
+      goal: "Пересчитать окна если пара сдвинулась"
+      benefit: "Согласовать новое время при изменении расписания."
+      acceptance:
+        - given: "Изменившееся событие перекрывает предложенный слот."
+          when: "Сервис получает обновлённую занятость."
+          then: "Вместо устаревшего окна предлагается новое."
+  - id: US-17
+    title: "Отозвать доступ и удалить данные"
+    task_id: E2
+    priority: must
+    stage: mvp
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-08"]
+    story:
+      role: "Участник"
+      goal: "Отозвать доступ и удалить данные"
+      benefit: "Контролировать доступ к календарю и хранимой занятости."
+      acceptance:
+        - given: "У участника есть активное подключение и интервалы."
+          when: "Он отзывает доступ."
+          then: "После отзыва отсутствуют токен и интервалы подключения."
+  - id: US-18
+    title: "Открыть историю повторных встреч"
+    task_id: E1
+    priority: could
+    stage: mup
+    status: planned
+    scenario_id: S-01
+    depends_on: ["US-13"]
+    story:
+      role: "Капитан"
+      goal: "Открыть историю повторных встреч"
+      benefit: "Найти время прошлых встреч для повторного согласования."
+      acceptance:
+        - given: "У команды есть прошедшие встречи."
+          when: "Капитан открывает историю."
+          then: "Архив прошлых встреч доступен команде."
+  - id: US-19
+    title: "Подключить публичную ICS-ссылку"
+    task_id: B1
+    priority: should
+    stage: rat-poc
+    status: implemented
+    scenario_id: S-01
+    depends_on: ["US-02"]
+    test_case_ids: ["T-01", "T-07"]
+    verification_note: "Импорт по ссылке App X и расчёт сетки подтверждены."
+    story:
+      role: "Участник"
+      goal: "Подключить публичную ICS-ссылку"
+      benefit: "Учесть занятость из стороннего календаря."
+      acceptance:
+        - given: "Участнику доступна действующая ICS-ссылка."
+          when: "Он добавляет ссылку и ждёт окончания импорта."
+          then: "Воркер успешно импортирует занятость по публичной ссылке."
 scope_changes:
   - feature_id: US-07
     status: original-scope

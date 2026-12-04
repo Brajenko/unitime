@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="553" viewBox="0 0 1420 553" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Unitime · C4 Context</title><desc id="description">Роли и внешние календари прототипа.</desc>
+<defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1 11 6 0 11z" fill="#b7c8db"/></marker></defs>
+<rect x="0" y="0" width="1420" height="553" rx="0" fill="#222428" stroke="none" />
+<text x="42" y="57" text-anchor="start" font-size="34" font-weight="700" fill="#f6f9fd">Unitime · C4 Context</text>
+<text x="44" y="88" text-anchor="start" font-size="17" font-weight="400" fill="#c9d6e5">Роли и внешние календарные сервисы в сборке прототипа</text>
+<text x="44" y="507" text-anchor="start" font-size="16" font-weight="700" fill="#f6f9fd">Легенда</text>
+<rect x="132" y="493" width="25" height="17" rx="3" fill="#124779" stroke="#60768e" />
+<text x="166" y="507" text-anchor="start" font-size="15" font-weight="400" fill="#c9d6e5">Человек</text>
+<rect x="251.0" y="493" width="25" height="17" rx="3" fill="#125ea8" stroke="#60768e" />
+<text x="285.0" y="507" text-anchor="start" font-size="15" font-weight="400" fill="#c9d6e5">Unitime</text>
+<rect x="362.0" y="493" width="25" height="17" rx="3" fill="#414a55" stroke="#60768e" />
+<text x="396.0" y="507" text-anchor="start" font-size="15" font-weight="400" fill="#c9d6e5">Внешняя система</text>
+<polyline id="captain-unitime" points="368,205 461,205 461,254 549,254" fill="none" stroke="#b7c8db" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline id="member-unitime" points="368,376 461,376 461,325 549,325" fill="none" stroke="#b7c8db" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline id="unitime-providers" points="869,290 1069,290" fill="none" stroke="#b7c8db" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<g id="captain"><title>Капитан</title><rect x="44" y="141" width="324" height="126" rx="8" fill="#124779" stroke="#60768e" /><text x="206.0" y="176" text-anchor="middle" font-size="22" font-weight="700" fill="#f6f9fd">Капитан команды</text><text x="206.0" y="198" text-anchor="middle" font-size="14" font-weight="400" fill="#c9d6e5">[Person]</text><text x="206.0" y="221" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">Создаёт команду, выбирает окно и</text><text x="206.0" y="241" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">фиксирует встречу.</text></g>
+<g id="member"><title>Участник</title><rect x="44" y="315" width="324" height="126" rx="8" fill="#124779" stroke="#60768e" /><text x="206.0" y="350" text-anchor="middle" font-size="22" font-weight="700" fill="#f6f9fd">Участник команды</text><text x="206.0" y="372" text-anchor="middle" font-size="14" font-weight="400" fill="#c9d6e5">[Person]</text><text x="206.0" y="395" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">Вступает, предоставляет занятость и</text><text x="206.0" y="415" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">открывает встречу.</text></g>
+<g id="unitime"><title>Unitime</title><rect x="549" y="227" width="320" height="125" rx="8" fill="#125ea8" stroke="#60768e" /><text x="709.0" y="262" text-anchor="middle" font-size="22" font-weight="700" fill="#f6f9fd">Unitime</text><text x="709.0" y="284" text-anchor="middle" font-size="14" font-weight="400" fill="#c9d6e5">[Software System]</text><text x="709.0" y="307" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">Показывает общие окна и сохраняет</text><text x="709.0" y="327" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">встречи.</text></g>
+<g id="providers"><title>Календарные провайдеры</title><rect x="1069" y="227" width="307" height="125" rx="8" fill="#414a55" stroke="#60768e" /><text x="1222.5" y="262" text-anchor="middle" font-size="22" font-weight="700" fill="#f6f9fd">Календарные сервисы</text><text x="1222.5" y="284" text-anchor="middle" font-size="14" font-weight="400" fill="#c9d6e5">[Software System]</text><text x="1222.5" y="307" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">Google Calendar, Яндекс, Apple</text><text x="1222.5" y="327" text-anchor="middle" font-size="16" font-weight="400" fill="#f6f9fd">iCloud и публичные ICS.</text></g>
+<rect x="393.5" y="171.0" width="133.0" height="64" rx="5" fill="#252b33" stroke="none" />
+<text x="460" y="188.0" text-anchor="middle" font-size="14" font-weight="400" fill="#f6f9fd">Создаёт команду</text>
+<text x="460" y="206.0" text-anchor="middle" font-size="14" font-weight="400" fill="#f6f9fd">и фиксирует слот</text>
+<text x="460" y="224.0" text-anchor="middle" font-size="14" font-weight="400" fill="#c9d6e5">[HTTP(S)]</text>
+<rect x="382.5" y="343.0" width="151.0" height="64" rx="5" fill="#252b33" stroke="none" />
+<text x="458" y="360.0" text-anchor="middle" font-size="14" font-weight="400" fill="#f6f9fd">Задаёт занятость</text>
+<text x="458" y="378.0" text-anchor="middle" font-size="14" font-weight="400" fill="#f6f9fd">и открывает встречу</text>
+<text x="458" y="396.0" text-anchor="middle" font-size="14" font-weight="400" fill="#c9d6e5">[HTTP(S)]</text>
+<rect x="883.5234375" y="243.0" width="170.953125" height="82" rx="5" fill="#252b33" stroke="none" />
+<text x="969" y="260.0" text-anchor="middle" font-size="14" font-weight="400" fill="#f6f9fd">Список календарей</text>
+<text x="969" y="278.0" text-anchor="middle" font-size="14" font-weight="400" fill="#f6f9fd">и занятость</text>
+<text x="969" y="296.0" text-anchor="middle" font-size="14" font-weight="400" fill="#f6f9fd">[HTTPS, OAuth 2.0,</text>
+<text x="969" y="314.0" text-anchor="middle" font-size="14" font-weight="400" fill="#c9d6e5">CalDAV, FreeBusy, ICS]</text>
+</svg>
