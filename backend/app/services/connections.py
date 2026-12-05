@@ -6,10 +6,9 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.adapters import apple, google, yandex
+from app.adapters import apple, google, link, yandex
 from app.adapters.caldav_client import CalDavAuthError
 from app.models import (
-    AppUser,
     AuthKind,
     BusyIntervalRow,
     CalendarCollection,
@@ -18,49 +17,34 @@ from app.models import (
     Provider,
 )
 from app.security import secret_box
+from app.services import cache
 from sqlalchemy.dialects.postgresql import Range
 
 
-DEMO_USER_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
-
-
-def ensure_demo_user(session: Session) -> AppUser:
-    user = session.get(AppUser, DEMO_USER_ID)
-    if user is None:
-        user = AppUser(id=DEMO_USER_ID)
-        session.add(user)
-        session.flush()
-    return user
-
-
-def list_connections(session: Session) -> list[CalendarConnection]:
+def list_connections(session: Session, user_id: uuid.UUID) -> list[CalendarConnection]:
     return list(
         session.scalars(
             select(CalendarConnection)
-            .where(CalendarConnection.user_id == DEMO_USER_ID)
+            .where(CalendarConnection.user_id == user_id)
             .options(selectinload(CalendarConnection.collections))
             .order_by(CalendarConnection.created_at)
         )
     )
 
 
-def get_connection(session: Session, connection_id: uuid.UUID) -> CalendarConnection:
-    connection = session.scalars(
-        select(CalendarConnection)
-        .where(
-            CalendarConnection.id == connection_id,
-            CalendarConnection.user_id == DEMO_USER_ID,
-        )
-        .options(selectinload(CalendarConnection.collections))
-    ).first()
+def get_connection(session: Session, connection_id: uuid.UUID, user_id: uuid.UUID | None = None) -> CalendarConnection:
+    query = select(CalendarConnection).where(CalendarConnection.id == connection_id)
+    if user_id is not None:
+        query = query.where(CalendarConnection.user_id == user_id)
+    connection = session.scalars(query.options(selectinload(CalendarConnection.collections))).first()
     if connection is None:
         raise KeyError("connection")
     return connection
 
 
-def create_oauth_connection(session: Session, provider: str, secret: dict, email: str | None) -> CalendarConnection:
+def create_oauth_connection(session: Session, user_id: uuid.UUID, provider: str, secret: dict, email: str | None) -> CalendarConnection:
     connection = CalendarConnection(
-        user_id=DEMO_USER_ID,
+        user_id=user_id,
         provider=provider,
         auth_kind=AuthKind.OAUTH,
         status=ConnectionStatus.PENDING,
@@ -78,11 +62,11 @@ def create_oauth_connection(session: Session, provider: str, secret: dict, email
     return connection
 
 
-def create_apple_connection(session: Session, email: str, app_password: str) -> CalendarConnection:
+def create_password_connection(session: Session, user_id: uuid.UUID, provider: str, email: str, app_password: str) -> CalendarConnection:
     secret = {"email": email, "app_password": app_password}
     connection = CalendarConnection(
-        user_id=DEMO_USER_ID,
-        provider=Provider.APPLE,
+        user_id=user_id,
+        provider=provider,
         auth_kind=AuthKind.APP_PASSWORD,
         status=ConnectionStatus.PENDING,
         encrypted_secret=secret_box.encrypt(secret),
@@ -100,16 +84,48 @@ def create_apple_connection(session: Session, email: str, app_password: str) -> 
     return connection
 
 
-def select_collections(session: Session, connection_id: uuid.UUID, selected_ids: list[uuid.UUID]) -> CalendarConnection:
-    connection = get_connection(session, connection_id)
+def create_link_connection(session: Session, user_id: uuid.UUID, url: str) -> CalendarConnection:
+    normalized = link.normalize_url(url)
+    link.validate(normalized)
+    connection = CalendarConnection(
+        user_id=user_id,
+        provider=Provider.LINK,
+        auth_kind=AuthKind.PUBLIC_LINK,
+        status=ConnectionStatus.ACTIVE,
+        encrypted_secret=secret_box.encrypt({"url": normalized}),
+    )
+    connection.collections.append(
+        CalendarCollection(external_id=Constants.LINK_COLLECTION_ID, display_name=link.title_for(normalized), selected=True)
+    )
+    session.add(connection)
+    session.flush()
+    cache.bump_user(user_id)
+    return connection
+
+
+def select_collections(
+    session: Session, connection_id: uuid.UUID, selected_ids: list[uuid.UUID], user_id: uuid.UUID
+) -> CalendarConnection:
+    connection = get_connection(session, connection_id, user_id)
+    if not connection.collections:
+        raise ValueError(connection.last_error or "Провайдер не вернул доступных календарей.")
     selected = set(selected_ids)
     for collection in connection.collections:
         collection.selected = collection.id in selected
     connection.status = ConnectionStatus.ACTIVE
+    session.flush()
+    cache.bump_user(connection.user_id)
     return connection
 
 
-def save_secret(session: Session, connection: CalendarConnection, secret: dict) -> None:
+def delete_connection(session: Session, connection_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    connection = get_connection(session, connection_id, user_id)
+    session.delete(connection)
+    session.flush()
+    cache.bump_user(user_id)
+
+
+def save_secret(connection: CalendarConnection, secret: dict) -> None:
     connection.encrypted_secret = secret_box.encrypt(secret)
 
 
@@ -117,7 +133,7 @@ def load_secret(connection: CalendarConnection) -> dict:
     return secret_box.decrypt(connection.encrypted_secret)
 
 
-def refresh_if_needed(session: Session, connection: CalendarConnection, secret: dict) -> dict:
+def refresh_if_needed(provider: str, secret: dict) -> dict:
     expires_at = secret.get("expires_at")
     refresh_token = secret.get("refresh_token")
     if not expires_at or not refresh_token:
@@ -125,20 +141,19 @@ def refresh_if_needed(session: Session, connection: CalendarConnection, secret: 
     moment = datetime.fromisoformat(expires_at)
     if moment - timedelta(seconds=Constants.REFRESH_SKEW_SECONDS) > datetime.now(timezone.utc):
         return secret
-    if connection.provider == Provider.GOOGLE:
+    if provider == Provider.GOOGLE:
         payload = google.refresh_access(refresh_token)
-    elif connection.provider == Provider.YANDEX:
+    elif provider == Provider.YANDEX:
         payload = yandex.refresh_access(refresh_token)
     else:
         return secret
-    secret["access_token"] = payload["access_token"]
+    secret = {**secret, "access_token": payload["access_token"]}
     if payload.get("refresh_token"):
         secret["refresh_token"] = payload["refresh_token"]
     if payload.get("expires_in"):
         secret["expires_at"] = (
             datetime.now(timezone.utc) + timedelta(seconds=int(payload["expires_in"]))
         ).isoformat()
-    save_secret(session, connection, secret)
     return secret
 
 
@@ -148,7 +163,7 @@ def replace_busy_window(
     window_start: datetime,
     window_end: datetime,
     occurrences,
-) -> None:
+) -> int:
     window = Range(window_start, window_end, bounds="[)")
     session.execute(
         delete(BusyIntervalRow).where(
@@ -175,6 +190,7 @@ def replace_busy_window(
             )
         )
     session.flush()
+    return len(seen)
 
 
 def _discover_into(session: Session, connection: CalendarConnection, secret: dict) -> None:
@@ -200,3 +216,4 @@ def _discover_into(session: Session, connection: CalendarConnection, secret: dic
 
 class Constants:
     REFRESH_SKEW_SECONDS = 120
+    LINK_COLLECTION_ID = "ics"

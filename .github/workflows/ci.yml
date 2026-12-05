@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: '! find dist/assets -name "DesignPreview*" | grep -q .'
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: unitime
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: unitime_test
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U unitime -d unitime_test"
+          --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      APP_SECRET: ci-fixture-key-for-tests-only-xxxxxxxxxxxx
+      DATABASE_URL: postgresql+psycopg://unitime:ci@localhost:5432/unitime_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - run: python -m pip install -r requirements.lock
+      - run: python -m alembic upgrade head
+      - run: python -m alembic check
+      - run: python -m pytest -q
+        env:
+          RUN_INTEGRATION: "1"

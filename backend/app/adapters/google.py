@@ -14,6 +14,12 @@ class GoogleOAuthNotConfigured(RuntimeError):
     pass
 
 
+class GoogleCalendarError(RuntimeError):
+    def __init__(self, unavailable: bool):
+        super().__init__("Google FreeBusy did not return calendar availability")
+        self.unavailable = unavailable
+
+
 def authorization_url(state: str) -> str:
     _require_oauth()
     query = urlencode(
@@ -117,12 +123,11 @@ def fetch_busy(
     )
     response.raise_for_status()
     payload = response.json()
-    busy = (
-        payload.get("calendars", {})
-        .get(calendar_id, {})
-        .get("busy")
-        or []
-    )
+    calendar = payload.get("calendars", {}).get(calendar_id, {})
+    errors = calendar.get("errors") or ()
+    busy = calendar.get("busy")
+    if errors or not isinstance(busy, list):
+        raise GoogleCalendarError(any(item.get("reason") in {"notFound", "forbidden"} for item in errors))
     found: list[BusyOccurrence] = []
     for index, block in enumerate(busy):
         start = datetime.fromisoformat(block["start"].replace("Z", "+00:00"))

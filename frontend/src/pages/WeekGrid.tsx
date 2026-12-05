@@ -1,65 +1,463 @@
-import { ChangeEvent, CSSProperties, FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, CSSProperties, FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { enqueueSync, fetchConnections, fetchGrid } from "../api";
-import type { GridCell, GridResponse, GridSettings, Source, SuggestedSlot } from "../types";
+import {
+  cancelMeeting,
+  createMeeting,
+  deleteConnection,
+  ApiError,
+  enqueueSync,
+  fetchAvailability,
+  fetchConnections,
+  fetchGrid,
+  fetchMeetings,
+  fetchSyncJob,
+  fetchTeams,
+  logout,
+  saveAvailability,
+  UnauthorizedError,
+  UnverifiedAvailabilityError,
+} from "../api";
+import { paintRect, windowsForSave, windowsToCellSet } from "../availability";
+import { cacheKey, clearGridCache, loadCachedGrid, saveCachedGrid } from "../gridCache";
+import { agoLabel, assignAvatarColors, groupMembersByAvailability } from "../members";
+import { meetingBlocks, meetingCellKeys, meetingLabel } from "../meetings";
+import { slotPreview } from "../slots";
+import { BROWSER_TZ, clockIn } from "../tz";
+import type { AvailabilityWindow, GridCell, GridMember, GridResponse, GridSettings, Meeting, Source, Team, UnverifiedAvailability, User } from "../types";
+import { rangeLabel, shiftRange } from "../range";
+import { AvailabilityTooltip } from "./AvailabilityTooltip";
+import { TeamPanel } from "./TeamPanel";
+import { TopBar } from "./TopBar";
 
-export function WeekGrid() {
+export function WeekGrid({ user, onLogout, teamKey }: { user: User; onLogout: () => void; teamKey: string }) {
   const [settings, setSettings] = useState(readSettings);
-  const [grid, setGrid] = useState<GridResponse | null>(null);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [teamId, setTeamId] = useState<string | null>(() => readStored(teamKey));
+  const gridKey = cacheKey(teamId, settings, BROWSER_TZ);
+  const [gridState, setGridState] = useState(() => ({
+    key: gridKey,
+    payload: loadCachedGrid(user.id, gridKey),
+  }));
+  const grid = gridState.key === gridKey ? gridState.payload : null;
+  const [gridTick, setGridTick] = useState(0);
+  const [syncTick, setSyncTick] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [slotIndex, setSlotIndex] = useState(0);
-  const syncedRange = useRef<string | null>(null);
+  const [hoverTarget, setHoverTarget] = useState<{ index: number; anchor: HTMLButtonElement } | null>(null);
+  const hovered = hoverTarget?.index ?? null;
+  const tooltipId = useId();
+  const hideTimer = useRef<number | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [meetingList, setMeetingList] = useState<{ teamId: string; items: Meeting[] } | null>(null);
+  const meetings = meetingList && meetingList.teamId === teamId ? meetingList.items : [];
+  const [meetingListError, setMeetingListError] = useState<string | null>(null);
+  const [serverUnverified, setServerUnverified] = useState<UnverifiedAvailability[]>([]);
+  const [meetingsTick, setMeetingsTick] = useState(0);
+  const [meetingError, setMeetingError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const [myFree, setMyFree] = useState<Set<number>>(() => new Set());
+  const [myOriginal, setMyOriginal] = useState<AvailabilityWindow[]>([]);
+  const [markBusy, setMarkBusy] = useState(false);
+  const [markError, setMarkError] = useState<string | null>(null);
+  const paint = useRef<{ anchor: number; value: boolean; snapshot: Set<number> } | null>(null);
+  const activeGridKey = useRef(gridKey);
+  activeGridKey.current = gridKey;
+  const { dateFrom, dateTo } = settings;
+  const applyGrid = useCallback(
+    (payload: GridResponse) => {
+      if (activeGridKey.current !== gridKey) return;
+      setGridState({ key: gridKey, payload });
+      saveCachedGrid(user.id, gridKey, payload);
+    },
+    [user.id, gridKey],
+  );
+  const leave = useCallback(() => {
+    clearGridCache();
+    onLogout();
+  }, [onLogout]);
 
   useEffect(() => {
     writeSettings(settings);
   }, [settings]);
 
   useEffect(() => {
-    let cancelled = false;
-    const rangeKey = `${settings.dateFrom}:${settings.dateTo}`;
-    const shouldSync = syncedRange.current !== rangeKey;
-    const loader = shouldSync ? loadRange(settings) : fetchGrid(settings);
-    loader
+    fetchTeams()
+      .then((items) => {
+        setTeams(items);
+        setTeamId((current) => (current && items.some((item) => item.id === current) ? current : null));
+      })
+      .catch(() => setTeams([]));
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (teamId) {
+        window.localStorage.setItem(teamKey, teamId);
+      } else {
+        window.localStorage.removeItem(teamKey);
+      }
+    } catch {
+      // без хранилища выбор команды не запоминается
+    }
+  }, [teamId, teamKey]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setGridState((current) => current.key === gridKey ? current : {
+      key: gridKey, payload: loadCachedGrid(user.id, gridKey),
+    });
+    setLoading(true);
+    fetchGrid(settings, teamId, signal)
       .then((payload) => {
+        if (signal.aborted) return;
+        applyGrid(payload);
+        setError(null);
+      })
+      .catch((reason: Error) => {
+        if (signal.aborted) return;
+        setError(reason.message);
+        if (reason instanceof UnauthorizedError) leave();
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [settings, teamId, user.id, gridKey, gridTick, applyGrid, leave]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setSyncing(true);
+    setSyncError(null);
+    syncRange(dateFrom, dateTo, signal, () => setGridTick((tick) => tick + 1))
+      .catch((reason: Error) => {
+        if (signal.aborted) return;
+        setSyncError(reason.message);
+        if (reason instanceof UnauthorizedError) leave();
+      })
+      .finally(() => {
+        if (signal.aborted) return;
+        setSyncing(false);
+        setGridTick((tick) => tick + 1);
+      });
+    return () => controller.abort();
+  }, [dateFrom, dateTo, syncTick, leave]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        setGridTick((tick) => tick + 1);
+        setMeetingsTick((tick) => tick + 1);
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!teamId) {
+      setMeetingList(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setMeetingListError(null);
+    fetchMeetings(teamId)
+      .then((items) => {
         if (!cancelled) {
-          syncedRange.current = rangeKey;
-          setGrid(payload);
-          setSlotIndex(0);
-          setError(null);
+          setMeetingList({ teamId, items });
         }
       })
       .catch((reason: Error) => {
-        if (!cancelled) {
-          setError(reason.message);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setMeetingListError(reason.message);
       });
     return () => {
       cancelled = true;
     };
-  }, [settings]);
+  }, [teamId, meetingsTick]);
+
+  useEffect(() => {
+    // выделение и разметка привязаны к клеткам текущей сетки: при смене настроек сбрасываем
+    setMarking(false);
+    setMarkBusy(false);
+    setSaving(false);
+    setSelected([]);
+    setHoverTarget(null);
+    setMeetingError(null);
+    setServerUnverified([]);
+  }, [gridKey]);
+
+  useEffect(() => {
+    function stopPaint() {
+      paint.current = null;
+    }
+    window.addEventListener("mouseup", stopPaint);
+    return () => {
+      window.removeEventListener("mouseup", stopPaint);
+      if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+    };
+  }, []);
 
   const cellsByKey = useMemo(() => indexCells(grid?.cells ?? []), [grid]);
   const timeKeys = useMemo(() => uniqueClocks(grid?.cells ?? []), [grid]);
   const days = useMemo(() => uniqueDays(grid?.cells ?? []), [grid]);
-  const slots = grid?.slots ?? [];
-  const activeSlotIndex = slots.length === 0 ? 0 : Math.min(slotIndex, slots.length - 1);
+  const slotLength = grid ? Math.round(grid.slot_minutes / grid.step_minutes) : 1;
+  const preview = useMemo(() => {
+    if (!grid || marking) {
+      return new Set<number>();
+    }
+    if (hovered !== null) {
+      const hoveredSlot = slotPreview(grid.cells, hovered, slotLength);
+      if (hoveredSlot.length > 0) {
+        return new Set(hoveredSlot);
+      }
+    }
+    return new Set(selected);
+  }, [grid, hovered, selected, slotLength, marking]);
+  const meetingCells = useMemo(() => meetingCellKeys(grid?.cells ?? [], meetings), [grid, meetings]);
+  const tooltip = useMemo(() => {
+    if (!grid || marking || hovered === null || meetingCells.has(hovered)) return null;
+    const indexes = preview.has(hovered) ? [...preview].sort((a, b) => a - b) : [hovered];
+    const cells = indexes.map((index) => grid.cells[index]).filter((cell) => cell !== undefined);
+    if (!cells.length) return null;
+    return {
+      range: `${clockIn(cells[0].start, grid.tz)}–${clockIn(cells[cells.length - 1].end, grid.tz)}`,
+      groups: groupMembersByAvailability(grid.members, cells),
+    };
+  }, [grid, marking, hovered, meetingCells, preview]);
+  const calendarMeetings = useMemo(() => meetingBlocks(grid?.cells ?? [], meetings), [grid, meetings]);
+  const hasUnverified = grid?.cells.some((cell) => cell.unverified?.length) ?? false;
+  const picked = selected.every((index) => grid?.cells[index]) ? selected : [];
+  const team = teams.find((item) => item.id === teamId) ?? null;
+  const members = grid?.members ?? team?.members;
+  const avatarColors = useMemo(() => assignAvatarColors([user.id, ...(members ?? []).map((member) => member.user_id)]),
+    [members, user.id]);
+  const me = grid?.members.find((member) => member.user_id === user.id) ?? null;
+
+  function refresh() {
+    setGridTick((value) => value + 1);
+    setSyncTick((value) => value + 1);
+    setMeetingsTick((value) => value + 1);
+  }
+
+  function startMarking() {
+    if (!grid) {
+      return;
+    }
+    setMarkBusy(true);
+    setMarkError(null);
+    setSelected([]);
+    fetchAvailability(settings)
+      .then((windows) => {
+        if (activeGridKey.current !== gridKey) return;
+        setMyOriginal(windows);
+        setMyFree(windowsToCellSet(grid.cells, windows));
+        setMarking(true);
+      })
+      .catch((reason: Error) => { if (activeGridKey.current === gridKey) setError(reason.message); })
+      .finally(() => { if (activeGridKey.current === gridKey) setMarkBusy(false); });
+  }
+
+  function paintCell(index: number, start: boolean) {
+    if (!marking || !grid || index < 0) {
+      return;
+    }
+    if (start) {
+      paint.current = { anchor: index, value: !myFree.has(index), snapshot: new Set(myFree) };
+    }
+    const state = paint.current;
+    if (!state) {
+      return;
+    }
+    setMyFree(paintRect(grid.cells, state.snapshot, state.anchor, index, state.value));
+  }
+
+  function saveMarking() {
+    if (!grid) {
+      return;
+    }
+    const end = new Date(`${settings.dateTo}T00:00:00`);
+    end.setDate(end.getDate() + 1);
+    const range = { start: new Date(`${settings.dateFrom}T00:00:00`).getTime(), end: end.getTime() };
+    setMarkBusy(true);
+    setMarkError(null);
+    saveAvailability(settings, windowsForSave(grid.cells, myOriginal, myFree, range))
+      .then(() => fetchGrid(settings, teamId))
+      .then((payload) => {
+        if (activeGridKey.current !== gridKey) return;
+        applyGrid(payload);
+        setMarking(false);
+      })
+      .catch((reason: Error) => { if (activeGridKey.current === gridKey) setMarkError(reason.message); })
+      .finally(() => { if (activeGridKey.current === gridKey) setMarkBusy(false); });
+  }
+
+  function pickSlot(index: number) {
+    if (marking || !grid || index < 0) {
+      return;
+    }
+    const indexes = slotPreview(grid.cells, index, slotLength);
+    setMeetingError(null);
+    setServerUnverified([]);
+    if (indexes.length === 0) {
+      setSelected([]);
+      return;
+    }
+    setSelected(indexes);
+  }
+
+  function fixMeeting(title: string, allowIncomplete: boolean) {
+    if (!grid || !teamId || picked.length === 0) {
+      return;
+    }
+    if (selected.some((item) => meetingCells.has(item))) {
+      setMeetingError("Это время уже занято встречей");
+      return;
+    }
+    const first = grid.cells[selected[0]];
+    const last = grid.cells[selected[selected.length - 1]];
+    setSaving(true);
+    createMeeting(teamId, first.start, last.end, title, allowIncomplete)
+      .then(() => {
+        setMeetingsTick((value) => value + 1);
+        if (activeGridKey.current !== gridKey) return;
+        setSelected([]);
+        setMeetingError(null);
+        setServerUnverified([]);
+      })
+      .catch((reason: Error) => {
+        if (activeGridKey.current !== gridKey) return;
+        if (reason instanceof UnverifiedAvailabilityError) setServerUnverified(reason.members);
+        setMeetingError(reason.message);
+      })
+      .finally(() => { if (activeGridKey.current === gridKey) setSaving(false); });
+  }
+
+  function removeMeeting(meeting: Meeting) {
+    if (!window.confirm("Отменить встречу?")) {
+      return;
+    }
+    cancelMeeting(meeting.id)
+      .then(() => setMeetingsTick((value) => value + 1))
+      .catch((reason: Error) => setError(reason.message));
+  }
+
+  const cellIndex = useMemo(() => new Map((grid?.cells ?? []).map((cell, index) => [cell, index])), [grid]);
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const hasSlots = (grid?.cells ?? []).some((cell) => cell.slot_start);
+  const hasCalendar = (grid?.sources.length ?? 0) > 0;
+
+  function keepTooltipOpen() {
+    if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+  }
+
+  function closeTooltipSoon() {
+    keepTooltipOpen();
+    hideTimer.current = window.setTimeout(() => setHoverTarget(null), 120);
+  }
+
+  const rowContext: RowContext = {
+    cellsByKey,
+    cellIndex,
+    preview,
+    tooltipIndex: tooltip ? hovered : null,
+    tooltipId,
+    meetingCells,
+    canFix: !marking,
+    marking,
+    mine: myFree,
+    selected: selectedSet,
+    onHover: (index, anchor) => {
+      if (index < 0) return;
+      keepTooltipOpen();
+      setHoverTarget({ index, anchor });
+    },
+    onHoverEnd: closeTooltipSoon,
+    onPick: pickSlot,
+    onPaint: paintCell,
+    stepMinutes: settings.stepMinutes,
+    tz: grid?.tz ?? BROWSER_TZ,
+  };
 
   return (
-    <div className="page">
-      <div className="card">
+    <div className="page workspace">
+      <div className="card workspace-shell">
+        <TopBar
+          user={user}
+          teams={teams}
+          teamId={teamId}
+          avatarColor={avatarColors.get(user.id)}
+          onSelect={setTeamId}
+          onCreated={(created) => {
+            setTeams((items) => [...items, created]);
+            setTeamId(created.id);
+          }}
+          onLogout={() => logout().finally(leave)}
+        />
         <div className="layout">
-          <section>
-            <p className="eyebrow">СЕТКА</p>
-            <GridControls settings={settings} onChange={setSettings} />
-            {error ? <p className="error">{error}</p> : null}
-            <div className="grid-wrap">
-              <div className="week-grid" style={gridTemplateStyle(days.length, settings.stepMinutes)}>
+          <section className="calendar-panel" aria-label="Календарь занятости">
+            <GridToolbar
+              settings={settings}
+              onChange={setSettings}
+              grid={grid}
+              loading={loading}
+              syncing={syncing}
+              disabled={marking}
+              onRefresh={refresh}
+            />
+            {error && <p className="error" role="alert">{error}</p>}
+            {syncError && <p className="warning" role="status">{syncError}</p>}
+            {loading && !grid && <p className="calendar-loading" role="status">Загружаем сетку…</p>}
+            {marking ? (
+              <MarkBar
+                busy={markBusy}
+                hasCalendar={hasCalendar}
+                count={myFree.size}
+                error={markError}
+                onSave={saveMarking}
+                onClear={() => setMyFree(new Set())}
+                onCancel={() => {
+                  setMarking(false);
+                  setMarkError(null);
+                }}
+              />
+            ) : hasUnverified ? (
+              <p className="warning">Некоторые данные не подтверждены. Проверить участников можно в карточке слота.</p>
+            ) : null}
+            {grid && !marking && (
+              <p className="grid-legend">
+                <span className="legend-free">Свободное окно</span>
+                <span className="legend-busy">Занято</span>
+                <span className="legend-meeting">Встреча</span>
+                {hasUnverified && <span className="legend-unverified">Неполные данные</span>}
+              </p>
+            )}
+            <div className={marking ? "grid-wrap marking" : "grid-wrap"}>
+              <div
+                className="week-grid"
+                style={gridTemplateStyle(days.length, settings.stepMinutes)}
+                onMouseLeave={closeTooltipSoon}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setHoverTarget(null);
+                    return;
+                  }
+                  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                  const cell = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-grid-position]");
+                  if (!cell?.dataset.gridPosition) return;
+                  const [day, row] = cell.dataset.gridPosition.split(":").map(Number);
+                  const nextDay = day + (event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0);
+                  const nextRow = row + (event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0);
+                  const next = event.currentTarget.querySelector<HTMLButtonElement>(`[data-grid-position="${nextDay}:${nextRow}"]`);
+                  if (!next) return;
+                  event.preventDefault();
+                  cell.tabIndex = -1;
+                  next.tabIndex = 0;
+                  next.focus();
+                }}
+              >
                 <div />
                 {days.map((day) => (
                   <div key={day.index} className="day-head">
@@ -67,30 +465,71 @@ export function WeekGrid() {
                     <span className="day-head-date">{day.label}</span>
                   </div>
                 ))}
-                {timeKeys.map((clock) =>
-                  renderTimeRow(clock, days, cellsByKey, slots, activeSlotIndex, settings.stepMinutes),
+                {timeKeys.map((clock, row) => renderTimeRow(clock, row, days, rowContext))}
+                {tooltip && hoverTarget && (
+                  <AvailabilityTooltip id={tooltipId} anchor={hoverTarget.anchor} range={tooltip.range}
+                    groups={tooltip.groups} avatarColors={avatarColors} onEnter={keepTooltipOpen} onLeave={closeTooltipSoon} />
                 )}
+                {!marking && calendarMeetings.map(({ meeting, day, firstRow, lastRow, insetStart, insetEnd }) => {
+                  const rows = lastRow - firstRow + 1;
+                  const showTitle = rowHeight(settings.stepMinutes) * (rows - insetStart - insetEnd) >= 20;
+                  const column = days.findIndex((entry) => entry.index === day) + 2;
+                  return (
+                    <div
+                      key={`${meeting.id}:${day}`}
+                      className="calendar-meeting"
+                      aria-hidden="true"
+                      style={{
+                        gridColumn: `${column} / span 1`,
+                        gridRow: `${firstRow + 2} / ${lastRow + 3}`,
+                        top: `${insetStart * 100 / rows}%`,
+                        bottom: `${insetEnd * 100 / rows}%`,
+                      }}
+                    >
+                      {showTitle && <span>{meeting.title || "Встреча"}</span>}
+                    </div>
+                  );
+                })}
               </div>
             </div>
-            <SlotSwitcher slots={slots} index={activeSlotIndex} onChange={setSlotIndex} />
-            <p className="grid-hint">Красный — доля занятых. Тёмно-зелёный — выбранный слот, бледный — остальные варианты.</p>
           </section>
           <aside className="sidebar">
-            <p className="eyebrow">КАЛЕНДАРИ</p>
-            {loading && !grid ? <p className="muted">Загрузка…</p> : null}
-            <SourceList sources={grid?.sources ?? []} />
-            <div className="sidebar-actions">
-              <Link className="primary-link" to="/connect">
-                Подключить календарь
-              </Link>
-              <button
-                type="button"
-                className="text-btn"
-                onClick={() => refreshAll(settings, setGrid, setSlotIndex, setError, setLoading)}
-              >
-                Обновить
-              </button>
-            </div>
+            {!marking && (
+              <SlotCard
+                key={`${gridKey}:${picked.join(",")}`}
+                grid={grid}
+                selected={picked}
+                hasSlots={hasSlots}
+                team={team}
+                saving={saving}
+                error={meetingError}
+                serverUnverified={serverUnverified}
+                onFix={fixMeeting}
+                onClose={() => {
+                  setSelected([]);
+                  setMeetingError(null);
+                  setServerUnverified([]);
+                }}
+              />
+            )}
+            <MyAvailability
+              sources={grid?.sources ?? []}
+              me={me}
+              loading={loading && !grid}
+              marking={marking}
+              busy={markBusy || !grid}
+              onMark={startMarking}
+              onRemove={(source) => removeSource(source, refresh, setError)}
+            />
+            <TeamPanel key={teamId ?? "solo"}
+              team={team}
+              members={grid?.members ?? []}
+              meetings={meetings}
+              error={meetingListError}
+              tz={grid?.tz ?? BROWSER_TZ}
+              avatarColors={avatarColors}
+              onCancelMeeting={removeMeeting}
+            />
           </aside>
         </div>
       </div>
@@ -98,67 +537,111 @@ export function WeekGrid() {
   );
 }
 
-function GridControls({
+function GridToolbar({
   settings,
   onChange,
+  grid,
+  loading,
+  syncing,
+  disabled,
+  onRefresh,
 }: {
   settings: GridSettings;
   onChange: (value: GridSettings) => void;
+  grid: GridResponse | null;
+  loading: boolean;
+  syncing: boolean;
+  disabled: boolean;
+  onRefresh: () => void;
 }) {
+  const [viewOpen, setViewOpen] = useState(false);
   function onFieldChange(event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     applyControl(event, settings, onChange);
   }
+  function shift(direction: 1 | -1) {
+    onChange({ ...settings, ...shiftRange(settings.dateFrom, settings.dateTo, direction) });
+  }
   return (
-    <form className="grid-controls" onSubmit={preventSubmit}>
-      <label className="control">
-        Детализация
-        <select name="stepMinutes" value={settings.stepMinutes} onChange={onFieldChange}>
-          {Constants.STEP_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="control">
-        Длительность слота
-        <select name="slotMinutes" value={settings.slotMinutes} onChange={onFieldChange}>
-          {slotDurationOptions(settings.stepMinutes).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="control">
-        Даты
-        <span className="control-pair">
-          <input name="dateFrom" type="date" value={settings.dateFrom} onChange={onFieldChange} />
-          <span className="control-dash">—</span>
-          <input name="dateTo" type="date" value={settings.dateTo} onChange={onFieldChange} />
+    <div className="toolbar">
+      <div className="toolbar-row">
+        <span className="week-nav">
+          <button type="button" className="nav-btn" aria-label="Предыдущая неделя" disabled={disabled} onClick={() => shift(-1)}>
+            ←
+          </button>
+          <span className="week-label">{rangeLabel(settings.dateFrom, settings.dateTo)}</span>
+          <button type="button" className="nav-btn" aria-label="Следующая неделя" disabled={disabled} onClick={() => shift(1)}>
+            →
+          </button>
         </span>
-      </label>
-      <label className="control">
-        Время
-        <span className="control-pair">
-          <input
-            name="timeFrom"
-            type="time"
-            step={Constants.TIME_INPUT_STEP}
-            value={settings.timeFrom}
-            onChange={onFieldChange}
-          />
-          <span className="control-dash">—</span>
-          <input
-            name="timeTo"
-            type="time"
-            step={Constants.TIME_INPUT_STEP}
-            value={settings.timeTo}
-            onChange={onFieldChange}
-          />
+        <label className="control control-inline">
+          Встреча
+          <select name="slotMinutes" value={settings.slotMinutes} disabled={disabled} onChange={onFieldChange}>
+            {slotDurationOptions(settings.stepMinutes).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="text-btn" onClick={() => setViewOpen((open) => !open)}>
+          ⚙ Вид
+        </button>
+        <span className="toolbar-fresh">
+          <span role="status">
+            {grid && `Сетка рассчитана в ${clockIn(grid.generated_at, grid.tz)}`}
+            {syncing ? <span className="sync-status">Синхронизация календарей…</span>
+              : loading && grid ? " · проверяем обновления…" : ""}
+          </span>
+          <button type="button" className="text-btn" onClick={onRefresh} disabled={syncing}>
+            ⟳ Обновить
+          </button>
         </span>
-      </label>
-    </form>
+      </div>
+      {viewOpen ? (
+        <form className="grid-controls" onSubmit={preventSubmit}>
+          <label className="control">
+            Детализация
+            <select name="stepMinutes" value={settings.stepMinutes} disabled={disabled} onChange={onFieldChange}>
+              {Constants.STEP_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="control">
+            Даты
+            <span className="control-pair">
+              <input name="dateFrom" type="date" value={settings.dateFrom} disabled={disabled} onChange={onFieldChange} />
+              <span className="control-dash">—</span>
+              <input name="dateTo" type="date" value={settings.dateTo} disabled={disabled} onChange={onFieldChange} />
+            </span>
+          </label>
+          <label className="control">
+            Часы
+            <span className="control-pair">
+              <input
+                name="timeFrom"
+                type="time"
+                step={Constants.TIME_INPUT_STEP}
+                value={settings.timeFrom}
+                disabled={disabled}
+                onChange={onFieldChange}
+              />
+              <span className="control-dash">—</span>
+              <input
+                name="timeTo"
+                type="time"
+                step={Constants.TIME_INPUT_STEP}
+                value={settings.timeTo}
+                disabled={disabled}
+                onChange={onFieldChange}
+              />
+            </span>
+          </label>
+        </form>
+      ) : null}
+    </div>
   );
 }
 
@@ -175,37 +658,126 @@ function alignSlotMinutes(stepMinutes: number, slotMinutes: number): number {
   return next ?? options[options.length - 1] ?? stepMinutes;
 }
 
-function SlotSwitcher({
-  slots,
-  index,
-  onChange,
+function SlotCard({
+  grid,
+  selected,
+  hasSlots,
+  team,
+  saving,
+  error,
+  serverUnverified,
+  onFix,
+  onClose,
 }: {
-  slots: SuggestedSlot[];
-  index: number;
-  onChange: (value: number) => void;
+  grid: GridResponse | null;
+  selected: number[];
+  hasSlots: boolean;
+  team: Team | null;
+  saving: boolean;
+  error: string | null;
+  serverUnverified: UnverifiedAvailability[];
+  onFix: (title: string, allowIncomplete: boolean) => void;
+  onClose: () => void;
 }) {
-  if (slots.length === 0) {
-    return <p className="muted">Нет общего свободного слота такой длительности</p>;
+  const [title, setTitle] = useState("");
+  const [confirmed, setConfirmed] = useState("");
+  if (!grid || selected.length === 0) {
+    return (
+      <section className="slot-card">
+        <h2 className="slot-card-title">Выбранный слот</h2>
+        <p className="muted slot-hint">
+          {!grid ? "Здесь появится время выбранной встречи."
+            : hasSlots ? "Выберите свободное окно в календаре."
+            : grid.total === 0 ? "Подключите календарь или отметьте свободные часы вручную."
+            : "Нет свободного окна такой длительности. Измените длительность или неделю."}
+        </p>
+      </section>
+    );
   }
-  function onPrev() {
-    onChange(Math.max(0, index - 1));
+  const first = grid.cells[selected[0]];
+  const last = grid.cells[selected[selected.length - 1]];
+  const unverified = new Map<string, Set<string>>();
+  const cells = selected.map((index) => grid.cells[index]);
+  for (const { user_id, reasons } of [...cells.flatMap((cell) => cell.unverified ?? []), ...serverUnverified]) {
+    const knownReasons = unverified.get(user_id) ?? new Set<string>();
+    for (const reason of reasons) knownReasons.add(reason);
+    unverified.set(user_id, knownReasons);
   }
-  function onNext() {
-    onChange(Math.min(slots.length - 1, index + 1));
-  }
+  const knownFree = Math.min(...cells.map((cell) => cell.free_count));
+  const confirmationKey = JSON.stringify([...unverified].map(([id, reasons]) => [id, [...reasons].sort()]).sort());
+  const allowIncomplete = unverified.size > 0 && confirmed === confirmationKey;
   return (
-    <div className="slot-switcher">
-      <button type="button" className="nav-btn" disabled={index <= 0} onClick={onPrev}>
-        ‹
-      </button>
-      <span className="slot-switcher-label">
-        {index + 1} из {slots.length}: {formatSlotLabel(slots[index])}
+    <form
+      className="slot-card"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onFix(title, allowIncomplete);
+      }}
+    >
+      <div className="slot-card-head">
+        <h2 className="slot-card-title">
+          {formatCellDay(first)}, {clockIn(first.start, grid.tz)}–{clockIn(last.end, grid.tz)}
+        </h2>
+        <button type="button" className="source-remove" aria-label="Снять выбор" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <span className="muted">
+        Свободны по проверенным данным: {knownFree} из {grid.members.length}
+        {team ? "" : " · это только ваша занятость"}
       </span>
-      <button type="button" className="nav-btn" disabled={index >= slots.length - 1} onClick={onNext}>
-        ›
-      </button>
-    </div>
+      {unverified.size > 0 && (
+        <div className="slot-warning">
+          <p>Занятость не подтверждена</p>
+          <ul>
+            {[...unverified].map(([id, reasons]) => (
+              <li key={id}>{grid.members.find((member) => member.user_id === id)?.email ?? "Участник команды"}
+                {" — "}{[...reasons].map((reason) => availabilityReason[reason] ?? reason).join(", ")}
+              </li>
+            ))}
+          </ul>
+          {team && <label className="check-row">
+            <input type="checkbox" checked={allowIncomplete} onChange={(event) => setConfirmed(event.target.checked ? confirmationKey : "")} />
+            Сохранить встречу с неполными данными
+          </label>}
+        </div>
+      )}
+      {team ? (
+        <div className="meeting-form">
+          <label className="field">
+            Название встречи (необязательно)
+            <input
+              value={title}
+              maxLength={200}
+              placeholder="Например, планирование"
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <button type="submit" className="primary" disabled={saving || (unverified.size > 0 && !allowIncomplete)}>
+            {saving ? "Сохраняем…" : "Зафиксировать встречу"}
+          </button>
+        </div>
+      ) : (
+        <span className="muted">Чтобы назначить встречу, выберите команду вверху.</span>
+      )}
+      {error ? <p className="error" role="alert">{error}</p> : null}
+    </form>
   );
+}
+
+const availabilityReason: Record<string, string> = {
+  no_calendars: "нет источников",
+  not_synced: "первый импорт не завершён",
+  outside_coverage: "даты ещё не загружены",
+  stale: "данные старше 15 минут",
+  access_lost: "доступ к календарю потерян",
+  sync_failed: "ошибка обновления",
+  manual_unmarked: "день не размечен",
+};
+
+function formatCellDay(cell: GridCell): string {
+  const parts = cell.day.split("-");
+  return `${Constants.DAY_LABELS[weekdayIndex(cell.day)]} ${Number(parts[2])}.${Number(parts[1])}`;
 }
 
 function preventSubmit(event: FormEvent) {
@@ -259,58 +831,194 @@ function clampDates(settings: GridSettings): GridSettings {
   return next;
 }
 
-function renderTimeRow(
-  clock: string,
-  days: DayHeader[],
-  cellsByKey: Map<string, GridCell>,
-  slots: SuggestedSlot[],
-  activeSlotIndex: number,
-  stepMinutes: number,
-) {
+type RowContext = {
+  cellsByKey: Map<string, GridCell>;
+  cellIndex: Map<GridCell, number>;
+  preview: Set<number>;
+  tooltipIndex: number | null;
+  tooltipId: string;
+  meetingCells: Map<number, Meeting>;
+  canFix: boolean;
+  marking: boolean;
+  mine: Set<number>;
+  selected: Set<number>;
+  onHover: (index: number, anchor: HTMLButtonElement) => void;
+  onHoverEnd: () => void;
+  onPick: (index: number) => void;
+  onPaint: (index: number, start: boolean) => void;
+  stepMinutes: number;
+  tz: string;
+};
+
+function MarkBar({
+  busy,
+  hasCalendar,
+  count,
+  error,
+  onSave,
+  onClear,
+  onCancel,
+}: {
+  busy: boolean;
+  hasCalendar: boolean;
+  count: number;
+  error: string | null;
+  onSave: () => void;
+  onClear: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="mark-bar">
+      <p className="mark-hint">
+        <strong>Мои свободные окна.</strong> Нажмите на клетку или выделите прямоугольник мышью. В днях, где отмечено
+        хоть что-то, остальное время считается занятым; дни без отметок команда не учитывает.
+      </p>
+      {hasCalendar ? (
+        <p className="warning">У вас подключён календарь — сетка считается по нему, ручные окна не учитываются.</p>
+      ) : null}
+      <span className="slot-card-actions">
+        <button type="button" className="primary" disabled={busy} onClick={onSave}>
+          {busy ? "Сохраняем…" : `Сохранить (${count})`}
+        </button>
+        <button type="button" className="text-btn" disabled={busy} onClick={onClear}>
+          Очистить
+        </button>
+        <button type="button" className="text-btn" disabled={busy} onClick={onCancel}>
+          Отмена
+        </button>
+      </span>
+      {error ? <p className="error">{error}</p> : null}
+    </div>
+  );
+}
+
+function MyAvailability({
+  sources,
+  me,
+  loading,
+  marking,
+  busy,
+  onMark,
+  onRemove,
+}: {
+  sources: Source[];
+  me: GridMember | null;
+  loading: boolean;
+  marking: boolean;
+  busy: boolean;
+  onMark: () => void;
+  onRemove: (source: Source) => void;
+}) {
+  const manual = me?.status === "manual";
+  const unknown = sources.length === 0 && !manual;
+  return (
+    <section className={unknown ? "panel-block panel-attention" : "panel-block"}>
+      <h2 className="panel-title">Моя занятость</h2>
+      {loading ? <p className="muted">Загрузка…</p> : null}
+      {sources.length > 0 ? <SourceList sources={sources} onRemove={onRemove} /> : null}
+      {manual ? <p className="source-meta manual-note">Окна отмечены вручную</p> : null}
+      {unknown && !loading ? (
+        <p className="muted empty-note">
+          Сервис пока не знает, когда вы свободны. Подключите календарь или отметьте окна вручную.
+        </p>
+      ) : null}
+      <div className="panel-actions">
+        <Link className="secondary" to="/connect">
+          + Календарь
+        </Link>
+        <button type="button" className="secondary" disabled={busy || marking} onClick={onMark}>
+          ✎ Окна вручную
+        </button>
+      </div>
+      {sources.length > 0 ? <p className="source-meta">Календарь главнее ручных окон.</p> : null}
+    </section>
+  );
+}
+
+function renderTimeRow(clock: string, row: number, days: DayHeader[], context: RowContext) {
   return (
     <div key={clock} className="contents-row">
-      <div className="hour-label" style={rowItemStyle(stepMinutes)}>
-        {formatClockLabel(clock, stepMinutes)}
+      <div className="hour-label" style={rowItemStyle(context.stepMinutes)}>
+        {formatClockLabel(clock, context.stepMinutes)}
       </div>
       {days.map((day) => {
-        const cell = cellsByKey.get(cellKey(day.index, clock));
-        return renderCell(day.index, clock, cell, slots, activeSlotIndex, stepMinutes);
+        const cell = context.cellsByKey.get(cellKey(day.index, clock));
+        return renderCell(day.index, clock, row, cell, cell ? context.cellIndex.get(cell) ?? -1 : -1, context);
       })}
     </div>
   );
 }
 
-function renderCell(
-  dayIndex: number,
-  clock: string,
-  cell: GridCell | undefined,
-  slots: SuggestedSlot[],
-  activeSlotIndex: number,
-  stepMinutes: number,
-) {
+function renderCell(dayIndex: number, clock: string, row: number, cell: GridCell | undefined, index: number, context: RowContext) {
+  const meeting = context.marking ? undefined : context.meetingCells.get(index);
+  const kind = context.marking || meeting ? null : slotKind(cell, index, context.preview);
+  const classes = ["cell"];
+  const unverified = !context.marking && !!cell?.unverified?.length;
+  const tip = meeting
+    ? `Встреча: ${meeting.title || "без названия"}\n${meetingLabel(meeting, context.tz)}`
+    : "";
+  if (meeting) classes.push("cell-booked");
+  if (unverified) classes.push("cell-unverified");
+  if (kind === "active") {
+    classes.push("in-slot");
+    if (context.canFix) {
+      classes.push("pickable");
+    }
+  } else if (kind === "alt") {
+    classes.push("in-slot-alt");
+  }
+  if (!meeting && context.selected.has(index)) {
+    classes.push("selected");
+  }
+  if (context.marking) {
+    classes.push("markable");
+    if (context.mine.has(index)) {
+      classes.push("mine");
+    }
+  }
   return (
-    <div
+    <button
+      type="button"
       key={`${dayIndex}-${clock}`}
-      className={cellClass(cell, slots, activeSlotIndex)}
-      style={cellFillStyle(cell, slots, activeSlotIndex, stepMinutes)}
+      data-grid-position={`${dayIndex}:${row}`}
+      tabIndex={index === 0 ? 0 : -1}
+      aria-label={cell ? `${formatCellDay(cell)}, ${clock}. ${context.marking
+        ? (context.mine.has(index) ? "Отмечено свободным" : "Отметить свободным")
+        : tip || "Занятость участников"}` : "Нет данных"}
+      aria-describedby={context.tooltipIndex === index ? context.tooltipId : undefined}
+      aria-pressed={context.marking ? context.mine.has(index) : context.selected.has(index)}
+      onFocus={(event) => context.onHover(index, event.currentTarget)}
+      onBlur={context.onHoverEnd}
+      className={classes.join(" ")}
+      style={
+        context.marking
+          ? { ...rowItemStyle(context.stepMinutes), backgroundColor: "var(--grid-base)" }
+          : cellFillStyle(cell, kind, context.stepMinutes)
+      }
+      onMouseEnter={(event) => {
+        context.onHover(index, event.currentTarget);
+        context.onPaint(index, false);
+      }}
+      onMouseDown={(event) => {
+        if (context.marking) {
+          event.preventDefault();
+          context.onPaint(index, true);
+        }
+      }}
+      onClick={(event) => {
+        if (context.marking && event.detail === 0) context.onPaint(index, true);
+        else if (!context.marking) context.onPick(index);
+      }}
     >
-      {cell ? <span className="cell-tip">{tooltipText(cell)}</span> : null}
-    </div>
+      {unverified && <span className="cell-unverified-mark" aria-hidden="true">!</span>}
+      {meeting && (
+        <span className="cell-tip" aria-hidden="true">{tip}</span>
+      )}
+    </button>
   );
 }
 
-function cellClass(cell: GridCell | undefined, slots: SuggestedSlot[], activeSlotIndex: number): string {
-  const kind = slotKind(cell, slots, activeSlotIndex);
-  if (kind === "active") {
-    return "cell in-slot";
-  }
-  if (kind === "alt") {
-    return "cell in-slot-alt";
-  }
-  return "cell";
-}
-
-function SourceList({ sources }: { sources: Source[] }) {
+function SourceList({ sources, onRemove }: { sources: Source[]; onRemove: (source: Source) => void }) {
   if (sources.length === 0) {
     return (
       <p className="muted empty-note">
@@ -323,66 +1031,70 @@ function SourceList({ sources }: { sources: Source[] }) {
       {sources.map((source) => (
         <li key={source.id} className="source-item">
           <span className={`status-mark status-${source.status}`} />
-          <span>
+          <span className="source-text" title={source.last_error ?? undefined}>
             <span className="source-name">{source.name}</span>
             <span className="source-meta">
-              {providerLabel(source.provider)} · {Constants.STATUS_LABELS[source.status] ?? source.status}
+              {providerLabel(source.provider)} · {statusLabel(source)}
+              {source.last_synced_at && ` · импорт ${agoLabel(source.last_synced_at, Date.now())}`}
             </span>
           </span>
+          <button
+            type="button"
+            className="source-remove"
+            title="Отключить подключение"
+            aria-label={`Отключить: ${source.name}`}
+            onClick={() => onRemove(source)}
+          >
+            ×
+          </button>
         </li>
       ))}
     </ul>
   );
 }
 
-function loadRange(settings: GridSettings): Promise<GridResponse> {
-  return fetchConnections().then((connections) => {
-    if (connections.length === 0) {
-      return fetchGrid(settings);
-    }
-    const jobs = connections.map((item) =>
-      enqueueSync(item.id, settings.dateFrom, settings.dateTo).catch(() => undefined),
-    );
-    return Promise.all(jobs).then(() => delay(400).then(() => waitForGrid(settings)));
-  });
+function statusLabel(source: Source): string {
+  if (source.status === "auth_failed" && source.provider === "link") {
+    return "ссылка недоступна";
+  }
+  return Constants.STATUS_LABELS[source.status] ?? source.status;
 }
 
-function waitForGrid(settings: GridSettings): Promise<GridResponse> {
-  return pollGrid(settings, 0);
+function removeSource(source: Source, reload: () => void, setError: (value: string | null) => void) {
+  const what = source.provider === "link" ? "эту ссылку" : "подключение и все его календари";
+  if (!window.confirm(`Отключить ${what}?`)) {
+    return;
+  }
+  deleteConnection(source.connection_id)
+    .then(reload)
+    .catch((reason: Error) => setError(reason.message));
 }
 
-function pollGrid(settings: GridSettings, attempt: number): Promise<GridResponse> {
-  return fetchGrid(settings).then((payload) => {
-    const syncing = payload.sources.some((item) => item.status === "syncing");
-    if (!syncing || attempt >= 8) {
-      return payload;
-    }
-    return delay(500).then(() => pollGrid(settings, attempt + 1));
-  });
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
-function refreshAll(
-  settings: GridSettings,
-  setGrid: (value: GridResponse) => void,
-  setSlotIndex: (value: number) => void,
-  setError: (value: string | null) => void,
-  setLoading: (value: boolean) => void,
-) {
-  setLoading(true);
-  loadRange(settings)
-    .then((payload) => {
-      setGrid(payload);
-      setSlotIndex(0);
-      setError(null);
-    })
-    .catch((reason: Error) => setError(reason.message))
-    .finally(() => setLoading(false));
+async function syncRange(dateFrom: string, dateTo: string, signal: AbortSignal, onProgress: () => void) {
+  const connections = await fetchConnections(signal);
+  const attempts = await Promise.allSettled(connections
+    .filter((connection) => connection.collections.some((calendar) => calendar.selected))
+    .map(async (connection) => {
+      const job = await enqueueSync(connection.id, dateFrom, dateTo, signal);
+      let delay = 500;
+      while (!signal.aborted) {
+        try {
+          const state = await fetchSyncJob(connection.id, job.job_id, signal);
+          if (state.status === "succeeded" || state.status === "failed") {
+            if (!signal.aborted) onProgress();
+            if (state.status === "succeeded") return;
+            throw new ApiError("Календарь не обновился. Проверьте его подключение.", 422);
+          }
+        } catch (reason) {
+          if (signal.aborted || reason instanceof UnauthorizedError) throw reason;
+          if (reason instanceof ApiError && reason.status < 500 && reason.status !== 429) throw reason;
+        }
+        await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, 2000);
+      }
+    }));
+  const failure = attempts.find((attempt) => attempt.status === "rejected");
+  if (failure?.status === "rejected") throw failure.reason;
 }
 
 function isoDate(value: Date): string {
@@ -473,14 +1185,6 @@ function formatClockLabel(clock: string, stepMinutes: number): string {
   return "";
 }
 
-function tooltipText(cell: GridCell): string {
-  const from = cellClock(cell);
-  const duration = Math.round((Date.parse(cell.end) - Date.parse(cell.start)) / Constants.MS_IN_MINUTE);
-  const until = shiftClock(from, duration);
-  const busy = cell.total - cell.free_count;
-  return `${from}–${until}\nСвободны: ${cell.free_count} из ${cell.total}\nЗаняты: ${busy}`;
-}
-
 function providerLabel(provider: string): string {
   if (provider === "google") {
     return "Google";
@@ -488,17 +1192,10 @@ function providerLabel(provider: string): string {
   if (provider === "yandex") {
     return "Яндекс";
   }
+  if (provider === "link") {
+    return "Ссылка";
+  }
   return "Apple";
-}
-
-function shiftClock(clock: string, deltaMinutes: number): string {
-  const hour = Number(clock.slice(0, 2));
-  const minute = Number(clock.slice(3, 5));
-  const total = hour * Constants.MINUTES_IN_HOUR + minute + deltaMinutes;
-  const wrapped = (total + Constants.MINUTES_IN_DAY) % Constants.MINUTES_IN_DAY;
-  const nextHour = Math.floor(wrapped / Constants.MINUTES_IN_HOUR);
-  const nextMinute = wrapped % Constants.MINUTES_IN_HOUR;
-  return formatClock(nextHour, nextMinute);
 }
 
 function gridTemplateStyle(dayCount: number, stepMinutes: number): CSSProperties {
@@ -506,6 +1203,7 @@ function gridTemplateStyle(dayCount: number, stepMinutes: number): CSSProperties
   const height = rowHeight(stepMinutes);
   return {
     gridTemplateColumns: `52px repeat(${columns}, 1fr)`,
+    minWidth: 52 + columns * 78,
     gridTemplateRows: "auto",
     gridAutoRows: `${height}px`,
   };
@@ -525,74 +1223,31 @@ function rowItemStyle(stepMinutes: number): CSSProperties {
 
 function cellFillStyle(
   cell: GridCell | undefined,
-  slots: SuggestedSlot[],
-  activeSlotIndex: number,
+  kind: "active" | "alt" | null,
   stepMinutes: number,
 ): CSSProperties {
-  const busyRatio = cell && cell.total > 0 ? (cell.total - cell.free_count) / cell.total : 0;
-  const busyAlpha = busyRatio * Constants.BUSY_MAX_ALPHA;
-  const layers = [`linear-gradient(rgba(${Constants.BUSY_RGB}, ${busyAlpha}), rgba(${Constants.BUSY_RGB}, ${busyAlpha}))`];
-  const kind = slotKind(cell, slots, activeSlotIndex);
-  if (kind === "active") {
-    layers.unshift(
-      `linear-gradient(rgba(${Constants.SLOT_RGB}, ${Constants.SLOT_ALPHA}), rgba(${Constants.SLOT_RGB}, ${Constants.SLOT_ALPHA}))`,
-    );
-  }
-  if (kind === "alt") {
-    layers.unshift(
-      `linear-gradient(rgba(${Constants.SLOT_RGB}, ${Constants.SLOT_ALT_ALPHA}), rgba(${Constants.SLOT_RGB}, ${Constants.SLOT_ALT_ALPHA}))`,
-    );
-  }
-  return {
-    ...rowItemStyle(stepMinutes),
-    backgroundColor: Constants.CELL_BASE,
-    backgroundImage: layers.join(", "),
-  };
+  const busyRatio = cell?.total ? (cell.total - cell.free_count) / cell.total : 0;
+  let fill = `color-mix(in srgb, var(--grid-busy) ${Math.round(busyRatio * 100)}%, var(--grid-base))`;
+  if (kind) fill = kind === "active" ? "var(--grid-active)" : "var(--grid-free)";
+  return { ...rowItemStyle(stepMinutes), backgroundColor: fill };
 }
 
-function slotKind(cell: GridCell | undefined, slots: SuggestedSlot[], activeSlotIndex: number): "active" | "alt" | null {
+function slotKind(cell: GridCell | undefined, index: number, preview: Set<number>): "active" | "alt" | null {
   if (!cell) {
     return null;
   }
-  const active = slots[activeSlotIndex];
-  if (active && cellInSlot(cell, active)) {
+  if (preview.has(index)) {
     return "active";
   }
-  if (slots.some((slot, index) => index !== activeSlotIndex && cellInSlot(cell, slot))) {
-    return "alt";
+  return cell.in_slot ? "alt" : null;
+}
+
+function readStored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
   }
-  return null;
-}
-
-function cellInSlot(cell: GridCell, slot: SuggestedSlot): boolean {
-  return Date.parse(cell.start) >= Date.parse(slot.start) && Date.parse(cell.end) <= Date.parse(slot.end);
-}
-
-function formatSlotLabel(slot: SuggestedSlot): string {
-  const day = moscowDate(slot.start);
-  const parts = day.split("-");
-  return `${Constants.DAY_LABELS[weekdayIndex(day)]} ${Number(parts[2])}.${Number(parts[1])}, ${moscowClock(slot.start)}–${moscowClock(slot.end)}`;
-}
-
-function moscowDate(iso: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(iso));
-}
-
-function moscowClock(iso: string): string {
-  const parts = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Europe/Moscow",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(new Date(iso));
-  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
-  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
-  return `${hour}:${minute}`;
 }
 
 function defaultSettings(): GridSettings {
@@ -617,6 +1272,11 @@ function readSettings(): GridSettings {
       return fallback;
     }
     const parsed = JSON.parse(raw) as Partial<GridSettings>;
+    if (parsed.dateTo && parsed.dateTo < fallback.dateFrom) {
+      // сохранённый диапазон целиком в прошлом — открываем с сегодняшнего дня
+      parsed.dateFrom = fallback.dateFrom;
+      parsed.dateTo = fallback.dateTo;
+    }
     return clampDates({
       stepMinutes: parsed.stepMinutes ?? fallback.stepMinutes,
       slotMinutes: alignSlotMinutes(parsed.stepMinutes ?? fallback.stepMinutes, parsed.slotMinutes ?? fallback.slotMinutes),
@@ -641,6 +1301,7 @@ class Constants {
     pending: "ожидает",
     syncing: "обновляется",
     auth_failed: "ошибка входа",
+    sync_failed: "ошибка обновления",
   };
   static readonly STEP_OPTIONS = [
     { value: 15, label: "15 минут" },
@@ -662,18 +1323,9 @@ class Constants {
   static readonly SETTINGS_KEY = "slot-grid-settings";
   static readonly TIME_INPUT_STEP = 900;
   static readonly LABEL_STEP_MINUTES = 45;
-  static readonly MINUTES_IN_HOUR = 60;
-  static readonly MINUTES_IN_DAY = 1440;
   static readonly DEFAULT_STEP_MINUTES = 60;
   static readonly DEFAULT_RANGE_DAYS = 7;
   static readonly MAX_RANGE_DAYS = 14;
-  static readonly HOUR_CELL_HEIGHT = 32;
-  static readonly CELL_MIN_HEIGHT = 10;
-  static readonly MS_IN_MINUTE = 60000;
-  static readonly BUSY_RGB = "226, 56, 56";
-  static readonly SLOT_RGB = "21, 92, 45";
-  static readonly BUSY_MAX_ALPHA = 0.6;
-  static readonly SLOT_ALPHA = 0.55;
-  static readonly SLOT_ALT_ALPHA = 0.18;
-  static readonly CELL_BASE = "#f7f7f7";
+  static readonly HOUR_CELL_HEIGHT = 44;
+  static readonly CELL_MIN_HEIGHT = 22;
 }

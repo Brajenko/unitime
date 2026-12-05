@@ -223,3 +223,16 @@ frontend/dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Temporary files for the temp-quest-6 project
+temp-quest-6/
+
+# Local PostgreSQL backups
+/backups/
+*.dump
+*.dump.part
+.unitime-backup.lock
+*.dump.sha256
+
+# Local prototype defense notes
+/.tmp-defense/

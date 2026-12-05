@@ -119,8 +119,10 @@ class CalDavClient:
                     "Depth": "0",
                 },
             )
-        except CalDavError:
-            return None
+        except CalDavError as error:
+            if error.status_code in (404, 405):
+                return None
+            raise
         root = ET.fromstring(response.content)
         prop = root.find(f".//{{{namespace}}}{local_name}")
         if prop is None:

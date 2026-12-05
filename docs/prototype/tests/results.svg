@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="651" viewBox="0 0 1140 651" font-family="Arial, sans-serif">
+<title>Результаты проверок Unitime</title>
+<rect x="0" y="0" width="1140" height="651" rx="0" fill="#f3f7fa"/><text x="36" y="55" font-size="30" fill="#152d42" font-weight="700">Результаты проверок Unitime</text><text x="36" y="86" font-size="16" fill="#476079">9 кейсов · 16 записей · показан последний прогон каждого кейса</text>
+<rect x="26" y="107" width="1088" height="44" rx="8" fill="#133b54"/>
+<text x="42" y="135" font-size="16" fill="#ffffff" font-weight="700">Кейс</text>
+<text x="212" y="135" font-size="16" fill="#ffffff" font-weight="700">Проверка</text>
+<text x="640" y="135" font-size="16" fill="#ffffff" font-weight="700">Дата</text>
+<text x="790" y="135" font-size="16" fill="#ffffff" font-weight="700">Сборка</text>
+<text x="925" y="135" font-size="16" fill="#ffffff" font-weight="700">Последний результат</text>
+<rect x="26" y="157" width="1088" height="47" rx="7" fill="#ffffff"/>
+<text x="42" y="187" font-size="16" fill="#152d42" font-weight="700">T-01</text>
+<text x="212" y="187" font-size="16" fill="#152d42">Две встречи и повторное открытие</text>
+<text x="640" y="187" font-size="16" fill="#152d42">04.12.2026</text>
+<text x="790" y="187" font-size="16" fill="#152d42">6d1be65</text>
+<text x="925" y="187" font-size="16" fill="#096343" font-weight="700">Пройден</text>
+<rect x="26" y="209" width="1088" height="47" rx="7" fill="#e3edf3"/>
+<text x="42" y="239" font-size="16" fill="#152d42" font-weight="700">T-02</text>
+<text x="212" y="239" font-size="16" fill="#152d42">Очистка ручных окон на границах суток</text>
+<text x="640" y="239" font-size="16" fill="#152d42">04.12.2026</text>
+<text x="790" y="239" font-size="16" fill="#152d42">6d1be65</text>
+<text x="925" y="239" font-size="16" fill="#096343" font-weight="700">Пройден</text>
+<rect x="26" y="261" width="1088" height="47" rx="7" fill="#ffffff"/>
+<text x="42" y="291" font-size="16" fill="#152d42" font-weight="700">T-03</text>
+<text x="212" y="291" font-size="16" fill="#152d42">Неполные данные при сбое источника</text>
+<text x="640" y="291" font-size="16" fill="#152d42">03.12.2026</text>
+<text x="790" y="291" font-size="16" fill="#152d42">788ea15</text>
+<text x="925" y="291" font-size="16" fill="#096343" font-weight="700">Пройден</text>
+<rect x="26" y="313" width="1088" height="47" rx="7" fill="#e3edf3"/>
+<text x="42" y="343" font-size="16" fill="#152d42" font-weight="700">T-04</text>
+<text x="212" y="343" font-size="16" fill="#152d42">Независимый повтор набора A</text>
+<text x="640" y="343" font-size="16" fill="#152d42">03.12.2026</text>
+<text x="790" y="343" font-size="16" fill="#152d42">788ea15</text>
+<text x="925" y="343" font-size="16" fill="#884900" font-weight="700">Заблокирован</text>
+<rect x="26" y="365" width="1088" height="47" rx="7" fill="#ffffff"/>
+<text x="42" y="395" font-size="16" fill="#152d42" font-weight="700">T-05</text>
+<text x="212" y="395" font-size="16" fill="#152d42">Импорт добровольцами без подсказок</text>
+<text x="640" y="395" font-size="16" fill="#152d42">—</text>
+<text x="790" y="395" font-size="16" fill="#152d42">—</text>
+<text x="925" y="395" font-size="16" fill="#476079" font-weight="700">Нет прогона</text>
+<rect x="26" y="417" width="1088" height="47" rx="7" fill="#e3edf3"/>
+<text x="42" y="447" font-size="16" fill="#152d42" font-weight="700">T-06</text>
+<text x="212" y="447" font-size="16" fill="#152d42">Общая приёмка провайдеров</text>
+<text x="640" y="447" font-size="16" fill="#152d42">—</text>
+<text x="790" y="447" font-size="16" fill="#152d42">—</text>
+<text x="925" y="447" font-size="16" fill="#476079" font-weight="700">Нет прогона</text>
+<rect x="26" y="469" width="1088" height="47" rx="7" fill="#ffffff"/>
+<text x="42" y="499" font-size="16" fill="#152d42" font-weight="700">T-06-G</text>
+<text x="212" y="499" font-size="16" fill="#152d42">Импорт выбранного календаря Google</text>
+<text x="640" y="499" font-size="16" fill="#152d42">04.12.2026</text>
+<text x="790" y="499" font-size="16" fill="#152d42">6d1be65</text>
+<text x="925" y="499" font-size="16" fill="#096343" font-weight="700">Пройден</text>
+<rect x="26" y="521" width="1088" height="47" rx="7" fill="#e3edf3"/>
+<text x="42" y="551" font-size="16" fill="#152d42" font-weight="700">T-06-PRIVACY</text>
+<text x="212" y="551" font-size="16" fill="#152d42">Приватность контрольного события Google</text>
+<text x="640" y="551" font-size="16" fill="#152d42">04.12.2026</text>
+<text x="790" y="551" font-size="16" fill="#152d42">6d1be65</text>
+<text x="925" y="551" font-size="16" fill="#096343" font-weight="700">Пройден</text>
+<rect x="26" y="573" width="1088" height="47" rx="7" fill="#ffffff"/>
+<text x="42" y="603" font-size="16" fill="#152d42" font-weight="700">T-07</text>
+<text x="212" y="603" font-size="16" fill="#152d42">Импорт App X и общая сетка</text>
+<text x="640" y="603" font-size="16" fill="#152d42">04.12.2026</text>
+<text x="790" y="603" font-size="16" fill="#152d42">6d1be65</text>
+<text x="925" y="603" font-size="16" fill="#096343" font-weight="700">Пройден</text>
+</svg>

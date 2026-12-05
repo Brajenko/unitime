@@ -1,0 +1,60 @@
+Build: 788ea1517c60f94cc454a76e706723e36ef1f1b8
+starting browser case 1
+sync status visible after 6.5s, while Redis job awaits worker
+locator.hover: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: /10:00.*Занятость участников/ })[22m
+[2m    - locator resolved to <button type="button" tabindex="-1" aria-pressed="false" data-grid-position="0:2" class="cell in-slot-alt" aria-label="Пт 4.12, 10:00. Занятость участников"></button>[22m
+[2m  - attempting hover action[22m
+[2m    2 × waiting for element to be visible and stable[22m
+[2m      - element is visible and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <div id="_r_1_" role="tooltip" class="availability-tip">…</div> intercepts pointer events[22m
+[2m    - retrying hover action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible and stable[22m
+[2m      - element is visible and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <div id="_r_1_" role="tooltip" class="availability-tip">…</div> intercepts pointer events[22m
+[2m    - retrying hover action[22m
+[2m      - waiting 100ms[22m
+[2m    57 × waiting for element to be visible and stable[22m
+[2m       - element is visible and stable[22m
+[2m       - scrolling into view if needed[22m
+[2m       - done scrolling[22m
+[2m       - <div id="_r_1_" role="tooltip" class="availability-tip">…</div> intercepts pointer events[22m
+[2m     - retrying hover action[22m
+[2m       - waiting 500ms[22m
+
+    at demo (/private/tmp/unitime-proof.gJTlss/smoke.cjs:81:16)
+    at async /private/tmp/unitime-proof.gJTlss/smoke.cjs:121:38 {
+  log: [
+    "  - waiting for getByRole('button', { name: /10:00.*Занятость участников/ })",
+    '    - locator resolved to <button type="button" tabindex="-1" aria-pressed="false" data-grid-position="0:2" class="cell in-slot-alt" aria-label="Пт 4.12, 10:00. Занятость участников"></button>',
+    '  - attempting hover action',
+    '    2 × waiting for element to be visible and stable',
+    '      - element is visible and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <div id="_r_1_" role="tooltip" class="availability-tip">…</div> intercepts pointer events',
+    '    - retrying hover action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible and stable',
+    '      - element is visible and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <div id="_r_1_" role="tooltip" class="availability-tip">…</div> intercepts pointer events',
+    '    - retrying hover action',
+    '      - waiting 100ms',
+    '    57 × waiting for element to be visible and stable',
+    '       - element is visible and stable',
+    '       - scrolling into view if needed',
+    '       - done scrolling',
+    '       - <div id="_r_1_" role="tooltip" class="availability-tip">…</div> intercepts pointer events',
+    '     - retrying hover action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}

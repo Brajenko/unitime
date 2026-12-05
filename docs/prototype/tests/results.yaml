@@ -1,0 +1,245 @@
+cases:
+  - id: T-01
+    scenario_id: S-01
+    feature_ids: [US-01, US-02, US-07, US-09, US-09b, US-10, US-11, US-13, US-19]
+    kind: normal
+    method: ui
+    preconditions: [Изолированный production Compose, отдельные браузерные профили.]
+    inputs: {A: 'следующий рабочий день, 10:00–10:30 МСК', B: 'другой рабочий день, 11:00–11:30 МСК'}
+    steps:
+      - {action: Создать команду и открыть приглашение вторым аккаунтом., expected: В команде видны два участника.}
+      - {action: Участник отмечает ручное окно. Капитан подключает тестовый ICS., expected: Импорт успешен и видна его свежесть.}
+      - {action: Зафиксировать ожидаемое окно и перезагрузить страницу участника., expected: Участник видит сохранённую встречу и её время.}
+  - id: T-02
+    scenario_id: S-01
+    feature_ids: [US-07]
+    kind: edge
+    method: automated
+    preconditions: [У пользователя два ручных окна на границах очищаемого дня D.]
+    inputs:
+      Первое окно: '23:00 предыдущего дня – 01:00 дня D'
+      Второе окно: '23:00 дня D – 01:00 следующего дня'
+    steps:
+      - {action: Очистить окна дня D., expected: День D пуст. Остаются 23:00–00:00 предыдущего дня и 00:00–01:00 следующего.}
+  - id: T-03
+    scenario_id: S-01
+    feature_ids: [US-09b, US-10, US-11, US-13]
+    kind: risk
+    method: automated
+    risk_ref: R1
+    preconditions: [У одного участника один работающий календарь и один источник с потерей доступа.]
+    inputs: {Рабочий источник: 'занят 10:00–11:00', Второй источник: 'ошибка доступа'}
+    steps:
+      - {action: Открыть сетку и попробовать сохранить последующее окно., expected: Известная занятость учтена. В следующем окне показана причина неполных данных. Без подтверждения ответ 409.}
+      - {action: Подтвердить неполноту., expected: Встреча сохранена и читается участником. Повторная фиксация пересечения даёт 409.}
+  - id: T-04
+    scenario_id: S-01
+    feature_ids: [US-01, US-07, US-13, US-19]
+    kind: retest
+    method: ui
+    preconditions: [Выполнен T-01. Повтор выполняет участник, который не готовил первый тест.]
+    inputs: {Набор: 'A из T-01, те же дата и интервал, новая пустая команда'}
+    steps:
+      - {action: Повторить все шаги T-01., expected: Совпадают найденное окно и сохранённый результат. Приложены два прогона.}
+  - id: T-05
+    scenario_id: S-01
+    feature_ids: [US-04, US-05, US-06, US-19]
+    kind: risk
+    method: ui
+    risk_ref: R5
+    preconditions: [Студенты получают ссылку и короткую инструкцию без помощи в ходе попытки.]
+    inputs: {Метрика: 'доля участников, дошедших до успешного импорта', Порог: 'не менее 60%'}
+    steps:
+      - {action: Записать число начатых попыток и успешных импортов по источникам., expected: Известна доля успешных попыток и причины незавершённых.}
+  - id: T-06
+    scenario_id: S-01
+    feature_ids: [US-04, US-05, US-06, US-08]
+    kind: normal
+    method: ui
+    preconditions:
+      - Есть отдельные аккаунты с тестовыми данными.
+      - Для Google настроены OAuth-клиент и callback.
+      - Для Яндекса и Apple созданы пароли приложений для подключения через CalDAV.
+    inputs: {Провайдеры: 'Google, Яндекс и Apple; по одному событию с уникальным названием'}
+    steps:
+      - {action: Войти через Google. Для Яндекса и Apple ввести email и пароль приложения., expected: Для каждого источника отображается список календарей.}
+      - {action: Выбрать календарь каждого провайдера и дождаться синхронизации., expected: Сетка учитывает контрольный занятый интервал каждого выбранного календаря.}
+      - {action: Проверить дамп БД и журнал импорта., expected: В дампе и журнале название события и открытые секреты отсутствуют.}
+  - id: T-06-G
+    scenario_id: S-01
+    feature_ids: [US-04]
+    kind: normal
+    method: ui
+    preconditions: [Google Calendar API и OAuth-клиент настроены. Тестовому аккаунту разрешён вход.]
+    inputs: {Календарь: 'Один выбранный календарь Google', Диапазон: '4–17 декабря 2026 года, МСК'}
+    steps:
+      - {action: Войти через Google в мастере подключения Unitime., expected: После возврата открывается список календарей.}
+      - {action: Выбрать один календарь и нажать «Подключить»., expected: Источник появляется в блоке «Моя занятость». Импорт завершается.}
+      - {action: Сравнить интервалы FreeBusy и интервалы в базе Unitime за проверяемый диапазон., expected: Все интервалы совпадают.}
+  - id: T-06-PRIVACY
+    scenario_id: S-01
+    feature_ids: [US-04]
+    kind: normal
+    method: ui
+    preconditions: [Подключён учебный Google Календарь. Есть доступ к дампу и журналам тестового стенда.]
+    inputs: {Название события: 'UNITIME-PRIVACY-1204', Интервал: '8 декабря 2026 года, 20:00–20:30 МСК', Статус: Занят}
+    steps:
+      - {action: Создать учебное событие и обновить импорт в Unitime., expected: Интервал в сетке помечен занятым.}
+      - {action: Поискать точное название события в дампе базы и журналах сервиса., expected: Совпадений нет.}
+  - id: T-07
+    scenario_id: S-01
+    feature_ids: [US-19, US-09b]
+    kind: normal
+    method: ui
+    preconditions: [В Unitime подключён Google. Есть рабочая ссылка на календарь App X в формате ICS.]
+    inputs: {Диапазон: '4–10 декабря 2026 года, МСК', Часы сетки: '09:00–21:00', Шаг и длительность: 30 минут}
+    steps:
+      - {action: Добавить App X через «Ссылка на календарь» и дождаться импорта., expected: App X отображается как подключённый источник.}
+      - {action: Сравнить интервалы из App X с базой Unitime., expected: Все интервалы совпадают.}
+      - {action: Проверить сетку для обоих источников., expected: Ни одна занятая ячейка не предлагается как начало свободного слота.}
+runs:
+  - id: R-A
+    case_id: T-01
+    date: '2026-12-03'
+    build: '6740b953bf10d6602322138f97c4759c8d20f744'
+    environment: Chrome, локальный production Compose и отдельные тестовые аккаунты.
+    status: pass
+    actual: На 4 декабря найдена и сохранена встреча 10:00–10:30 МСК. Второй участник увидел её после перезагрузки. При паузе воркера статус синка оставался виден через 6,5 секунды, после возобновления ICS загрузился.
+    evidence:
+      - {label: Встреча A после перезагрузки, ref: evidence/meeting-a.png}
+  - id: R-B
+    case_id: T-01
+    date: '2026-12-03'
+    build: '6740b953bf10d6602322138f97c4759c8d20f744'
+    environment: Chrome, тот же production Compose и другая команда.
+    status: pass
+    actual: На 7 декабря найдена и сохранена встреча 11:00–11:30 МСК. Второй участник увидел её после перезагрузки.
+    evidence:
+      - {label: Встреча B после перезагрузки, ref: evidence/meeting-b.png}
+  - id: R-RISK
+    case_id: T-03
+    date: '2026-12-03'
+    build: '731ac83207f63fed52e06748f317bbd1638df3b4'
+    environment: Python 3.12 и отдельная PostgreSQL 16 в Docker.
+    status: pass
+    actual: Занятое окно исключено при сбое второго источника. Следующее окно потребовало подтверждение, встреча прочитана участником, пересекающийся запрос отклонён.
+    evidence:
+      - {label: Автоматическая проверка частичной потери доступа, ref: ../../../backend/tests/test_api_integration.py}
+  - id: R-788EA15-EDGE
+    case_id: T-02
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Python 3.12 и чистая PostgreSQL 16 в изолированном production Compose.
+    status: pass
+    actual: После очистки дня сохранились оба отрезка ручной доступности за пределами этого дня, включая 00:00–01:00 следующего дня. Миграции и alembic check прошли.
+    evidence:
+      - {label: Лог теста ручных окон через полночь, ref: evidence/788ea15-api.txt}
+  - id: R-788EA15-RISK
+    case_id: T-03
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Python 3.12 и та же отдельная PostgreSQL 16.
+    status: pass
+    actual: Занятое время учтено при частичной потере доступа. Без подтверждения API вернул 409, после подтверждения сохранил встречу. Воркер сохранил прежнее покрытие неисправного источника. При конкурентной фиксации прошёл один из двух запросов.
+    evidence:
+      - {label: Лог проверки частичного сбоя Google и конкурентной фиксации, ref: evidence/788ea15-api.txt}
+  - id: R-788EA15-POINTER
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, изолированный production Compose.
+    status: blocked
+    actual: Импорт ICS завершился после возобновления воркера. При переходе указателем между ячейками открытая подсказка перехватила наведение на следующий слот. Повторный прогон выбрал слот с клавиатуры.
+    evidence:
+      - {label: Лог остановки на наведении, ref: evidence/788ea15-pointer.txt}
+  - id: R-788EA15-A
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, изолированный production Compose и два тестовых профиля.
+    status: pass
+    actual: На 4 декабря найдено окно 10:00–10:30 МСК. После импорта ICS и ручной разметки капитан выбрал его клавиатурой и сохранил встречу. Второй участник открыл встречу после перезагрузки. Интерфейс проверен на 375, 768 и 1280 px.
+    evidence:
+      - {label: Набор A после перезагрузки, ref: evidence/788ea15-meeting-a.png}
+      - {label: Лог браузерных прогонов, ref: evidence/788ea15-browser.txt}
+  - id: R-788EA15-B
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, тот же production Compose и отдельная команда.
+    status: pass
+    actual: На 7 декабря найдено окно 11:00–11:30 МСК. Встреча сохранена и видна второму участнику после перезагрузки. Интерфейс проверен на 375, 768 и 1280 px.
+    evidence:
+      - {label: Набор B после перезагрузки, ref: evidence/788ea15-meeting-b.png}
+      - {label: Лог браузерных прогонов, ref: evidence/788ea15-browser.txt}
+  - id: R-788EA15-A-REPEAT
+    case_id: T-01
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Chrome, тот же стенд, новые профили и пустая команда.
+    status: pass
+    actual: Та же автоматизация повторила набор A на 4 декабря с ожидаемым окном 10:00–10:30 МСК. Встреча повторно открылась у второго участника.
+    evidence:
+      - {label: Повтор набора A после перезагрузки, ref: evidence/788ea15-meeting-a-repeat.png}
+      - {label: Исходный браузерный прогон и повтор, ref: evidence/788ea15-browser.txt}
+  - id: R-788EA15-INDEPENDENT
+    case_id: T-04
+    date: '2026-12-03'
+    build: '788ea1517c60f94cc454a76e706723e36ef1f1b8'
+    environment: Тот же изолированный production Compose и набор A.
+    status: blocked
+    actual: Для независимой приёмки набор A ещё должен повторить другой участник команды. Технический повтор уже прошёл в R-788EA15-A-REPEAT.
+  - id: R-6D1BE65-GOOGLE
+    case_id: T-06-G
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Локальный Docker Compose, Google Calendar API и PostgreSQL.
+    status: pass
+    actual: Вход завершился, один календарь выбран и синхронизирован. За 4–17 декабря 5 из 5 интервалов Google совпали с базой Unitime. Пропущенных и лишних интервалов нет.
+    evidence:
+      - {label: Сверка Google FreeBusy и базы Unitime, ref: evidence/6d1be65-calendar-imports.txt}
+  - id: R-6D1BE65-APP-X
+    case_id: T-07
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Локальный Docker Compose, App X через ICS и подключённый Google Календарь.
+    status: pass
+    actual: За 4–10 декабря 8 из 8 интервалов App X совпали с базой Unitime. Занятость обоих источников учтена в сетке с шагом 30 минут. Занятые ячейки исключены из свободных слотов.
+    evidence:
+      - {label: Сверка App X и общей сетки, ref: evidence/6d1be65-calendar-imports.txt}
+  - id: R-6D1BE65-GOOGLE-PRIVACY
+    case_id: T-06-PRIVACY
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Локальный Docker Compose, тестовое событие в подключённом Google Календаре.
+    status: pass
+    actual: Google вернул занятость 8 декабря с 20:00 до 20:30 МСК. Unitime сохранил интервал и исключил ячейку из свободных слотов. Поиск контрольного названия в дампе и журналах дал 0 совпадений.
+    evidence:
+      - {label: Проверка контрольного события Google, ref: evidence/6d1be65-calendar-imports.txt}
+  - id: R-6D1BE65-DEMO-A
+    case_id: T-01
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Встроенный браузер, два раздельных сеанса, изолированный production Compose.
+    status: pass
+    actual: Участник вступил по приглашению и отметил ручное окно. После импорта CalendarLabs капитан зафиксировал встречу 7 декабря с 10:00 до 10:30 МСК. Второй участник увидел её после перезагрузки.
+    evidence:
+      - {label: Репетиция набора A, ref: evidence/6d1be65-defense-rehearsal.txt}
+  - id: R-6D1BE65-DEMO-B
+    case_id: T-01
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Встроенный браузер, два раздельных сеанса, изолированный production Compose.
+    status: pass
+    actual: Во второй команде до разметки была видна подсказка «Без данных». После сохранения ручного окна капитан зафиксировал встречу 8 декабря с 11:00 до 11:30 МСК. Второй участник увидел её после перезагрузки.
+    evidence:
+      - {label: Репетиция набора B, ref: evidence/6d1be65-defense-rehearsal.txt}
+  - id: R-6D1BE65-EDGE
+    case_id: T-02
+    date: '2026-12-04'
+    build: '6d1be65f343325a06d4ea646f81882e1ba97f2d4'
+    environment: Python 3.12 и чистая PostgreSQL 16 в отдельной временной сети Docker.
+    status: pass
+    actual: После очистки дня D ручных окон в нём нет. Сохранились 23:00–00:00 предыдущего дня и 00:00–01:00 следующего. Миграции и alembic check прошли.
+    evidence:
+      - {label: Результат граничной проверки, ref: evidence/6d1be65-edge.txt}

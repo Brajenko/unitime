@@ -1,0 +1,7 @@
+Build: 788ea1517c60f94cc454a76e706723e36ef1f1b8
+starting browser case 1
+{"date":"2026-12-04","hour":"10:00","suffix":"10:30","meeting":"Прототип A","memberCanRead":true,"widths":[375,768,1280]}
+starting browser case 2
+{"date":"2026-12-07","hour":"11:00","suffix":"11:30","meeting":"Прототип B","memberCanRead":true,"widths":[375,768,1280]}
+starting browser case 3
+{"date":"2026-12-04","hour":"10:00","suffix":"10:30","meeting":"Прототип A · повтор","memberCanRead":true,"widths":[375,768,1280]}

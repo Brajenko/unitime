@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1468" height="1417" viewBox="0 0 1468 1417" font-family="Arial, sans-serif">
+<title>Карта пользовательских историй Unitime</title>
+<rect x="0" y="0" width="1468" height="1417" rx="0" fill="#f3f7fa"/><text x="36" y="55" font-size="30" fill="#152d42" font-weight="700">Карта пользовательских историй Unitime</text><text x="36" y="86" font-size="16" fill="#476079">S-01 · 21 история · этапы и приоритеты по usm.yaml</text>
+<rect x="138" y="109" width="245" height="58" rx="8" fill="#133b54"/>
+<text x="150" y="132" font-size="16" fill="#ffffff">A. Собрать команду</text>
+<rect x="398" y="109" width="245" height="58" rx="8" fill="#133b54"/>
+<text x="410" y="132" font-size="16" fill="#ffffff">B. Предоставить занятость</text>
+<rect x="658" y="109" width="245" height="58" rx="8" fill="#133b54"/>
+<text x="670" y="132" font-size="16" fill="#ffffff">C. Найти общее окно</text>
+<rect x="918" y="109" width="245" height="58" rx="8" fill="#133b54"/>
+<text x="930" y="132" font-size="16" fill="#ffffff">D. Зафиксировать встречу</text>
+<rect x="1178" y="109" width="245" height="58" rx="8" fill="#133b54"/>
+<text x="1190" y="132" font-size="16" fill="#ffffff">E. Поддерживать актуальность</text>
+<rect x="24" y="181" width="1420" height="574" rx="8" fill="#e3edf3"/>
+<text x="36" y="213" font-size="17" fill="#152d42" font-weight="700">RAT-PoC</text>
+<rect x="138" y="190" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="150" y="210" font-size="15" fill="#152d42" font-weight="700">US-01  ·  Must</text>
+<text x="150" y="233" font-size="15" fill="#152d42">Создать команду и приглашение</text>
+<text x="150" y="281" font-size="14" fill="#096343">Реализовано</text>
+<rect x="138" y="302" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="150" y="322" font-size="15" fill="#152d42" font-weight="700">US-02  ·  Must</text>
+<text x="150" y="345" font-size="15" fill="#152d42">Вступить по ссылке</text>
+<text x="150" y="393" font-size="14" fill="#096343">Реализовано</text>
+<rect x="398" y="190" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="410" y="210" font-size="15" fill="#152d42" font-weight="700">US-04  ·  Must</text>
+<text x="410" y="233" font-size="15" fill="#152d42">Подключить Google</text>
+<text x="410" y="281" font-size="14" fill="#096343">Реализовано</text>
+<rect x="398" y="302" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="410" y="322" font-size="15" fill="#152d42" font-weight="700">US-05  ·  Must</text>
+<text x="410" y="345" font-size="15" fill="#152d42">Подключить Яндекс</text>
+<text x="410" y="393" font-size="14" fill="#884900">Приёмка ожидается</text>
+<rect x="398" y="414" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="410" y="434" font-size="15" fill="#152d42" font-weight="700">US-06  ·  Must</text>
+<text x="410" y="457" font-size="15" fill="#152d42">Подключить iCloud</text>
+<text x="410" y="505" font-size="14" fill="#884900">Приёмка ожидается</text>
+<rect x="398" y="526" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="410" y="546" font-size="15" fill="#152d42" font-weight="700">US-08  ·  Should</text>
+<text x="410" y="569" font-size="15" fill="#152d42">Выбрать календари</text>
+<text x="410" y="617" font-size="14" fill="#096343">Реализовано</text>
+<rect x="398" y="638" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="410" y="658" font-size="15" fill="#152d42" font-weight="700">US-19  ·  Should</text>
+<text x="410" y="681" font-size="15" fill="#152d42">Подключить публичную ICS-</text><text x="410" y="701" font-size="15" fill="#152d42">ссылку</text>
+<text x="410" y="729" font-size="14" fill="#096343">Реализовано</text>
+<rect x="658" y="190" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="670" y="210" font-size="15" fill="#152d42" font-weight="700">US-09  ·  Must</text>
+<text x="670" y="233" font-size="15" fill="#152d42">Открыть недельную сетку</text>
+<text x="670" y="281" font-size="14" fill="#096343">Реализовано</text>
+<rect x="658" y="302" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="670" y="322" font-size="15" fill="#152d42" font-weight="700">US-09b  ·  Must</text>
+<text x="670" y="345" font-size="15" fill="#152d42">Найти общее окно по людям</text><text x="670" y="365" font-size="15" fill="#152d42">команды</text>
+<text x="670" y="393" font-size="14" fill="#096343">Реализовано</text>
+<rect x="24" y="767" width="1420" height="238" rx="8" fill="#e3edf3"/>
+<text x="36" y="799" font-size="17" fill="#152d42" font-weight="700">Прототип</text>
+<rect x="398" y="776" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="410" y="796" font-size="15" fill="#152d42" font-weight="700">US-07  ·  Must</text>
+<text x="410" y="819" font-size="15" fill="#152d42">Отметить окна вручную</text>
+<text x="410" y="867" font-size="14" fill="#096343">Реализовано</text>
+<rect x="658" y="776" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="670" y="796" font-size="15" fill="#152d42" font-weight="700">US-10  ·  Must</text>
+<text x="670" y="819" font-size="15" fill="#152d42">Выяснить кто ещё не</text><text x="670" y="839" font-size="15" fill="#152d42">подключился</text>
+<text x="670" y="867" font-size="14" fill="#096343">Реализовано</text>
+<rect x="658" y="888" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="670" y="908" font-size="15" fill="#152d42" font-weight="700">US-11  ·  Should</text>
+<text x="670" y="931" font-size="15" fill="#152d42">Видеть свежесть данных</text>
+<text x="670" y="979" font-size="14" fill="#096343">Реализовано</text>
+<rect x="918" y="776" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="930" y="796" font-size="15" fill="#152d42" font-weight="700">US-13  ·  Must</text>
+<text x="930" y="819" font-size="15" fill="#152d42">Зафиксировать встречу</text>
+<text x="930" y="867" font-size="14" fill="#096343">Реализовано</text>
+<rect x="24" y="1017" width="1420" height="238" rx="8" fill="#e3edf3"/>
+<text x="36" y="1049" font-size="17" fill="#152d42" font-weight="700">MVP</text>
+<rect x="138" y="1026" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="150" y="1046" font-size="15" fill="#152d42" font-weight="700">US-03  ·  Should</text>
+<text x="150" y="1069" font-size="15" fill="#152d42">Запустить поиск слота без</text><text x="150" y="1089" font-size="15" fill="#152d42">роли администратора</text>
+<text x="150" y="1117" font-size="14" fill="#476079">Запланировано</text>
+<rect x="398" y="1026" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="410" y="1046" font-size="15" fill="#152d42" font-weight="700">US-06b  ·  Should</text>
+<text x="410" y="1069" font-size="15" fill="#152d42">Получить инструкцию по паролю</text><text x="410" y="1089" font-size="15" fill="#152d42">iCloud</text>
+<text x="410" y="1117" font-size="14" fill="#476079">Запланировано</text>
+<rect x="658" y="1026" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="670" y="1046" font-size="15" fill="#152d42" font-weight="700">US-12  ·  Could</text>
+<text x="670" y="1069" font-size="15" fill="#152d42">Задать ограничения окна</text>
+<text x="670" y="1117" font-size="14" fill="#476079">Запланировано</text>
+<rect x="918" y="1026" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="930" y="1046" font-size="15" fill="#152d42" font-weight="700">US-14  ·  Should</text>
+<text x="930" y="1069" font-size="15" fill="#152d42">Получить подтверждение в</text><text x="930" y="1089" font-size="15" fill="#152d42">Telegram</text>
+<text x="930" y="1117" font-size="14" fill="#476079">Запланировано</text>
+<rect x="918" y="1138" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="930" y="1158" font-size="15" fill="#152d42" font-weight="700">US-15  ·  Should</text>
+<text x="930" y="1181" font-size="15" fill="#152d42">Напомнить поимённо</text>
+<text x="930" y="1229" font-size="14" fill="#476079">Запланировано</text>
+<rect x="1178" y="1026" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="1190" y="1046" font-size="15" fill="#152d42" font-weight="700">US-16  ·  Should</text>
+<text x="1190" y="1069" font-size="15" fill="#152d42">Пересчитать окна если пара</text><text x="1190" y="1089" font-size="15" fill="#152d42">сдвинулась</text>
+<text x="1190" y="1117" font-size="14" fill="#476079">Запланировано</text>
+<rect x="1178" y="1138" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="1190" y="1158" font-size="15" fill="#152d42" font-weight="700">US-17  ·  Must</text>
+<text x="1190" y="1181" font-size="15" fill="#152d42">Отозвать доступ и удалить</text><text x="1190" y="1201" font-size="15" fill="#152d42">данные</text>
+<text x="1190" y="1229" font-size="14" fill="#476079">Запланировано</text>
+<rect x="24" y="1267" width="1420" height="126" rx="8" fill="#e3edf3"/>
+<text x="36" y="1299" font-size="17" fill="#152d42" font-weight="700">MUP</text>
+<rect x="1178" y="1276" width="245" height="104" rx="7" fill="#ffffff"/>
+<text x="1190" y="1296" font-size="15" fill="#152d42" font-weight="700">US-18  ·  Could</text>
+<text x="1190" y="1319" font-size="15" fill="#152d42">Открыть историю повторных</text><text x="1190" y="1339" font-size="15" fill="#152d42">встреч</text>
+<text x="1190" y="1367" font-size="14" fill="#476079">Запланировано</text>
+</svg>
