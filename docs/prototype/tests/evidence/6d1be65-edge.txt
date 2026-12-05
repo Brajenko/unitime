@@ -1,0 +1,15 @@
+T-02. Очистка ручных окон на границах суток
+
+Дата: 4 декабря 2026 года.
+Сборка: 6d1be65f343325a06d4ea646f81882e1ba97f2d4.
+Среда: Python 3.12.16, чистая PostgreSQL 16 в отдельной сети Docker, RUN_INTEGRATION=1.
+
+alembic upgrade head: применены миграции по 0006_calendar_coverage включительно.
+alembic check: No new upgrade operations detected.
+python -m pytest -vv -p no:cacheprovider tests/test_api_integration.py::test_editing_one_day_preserves_neighboring_manual_windows
+tests/test_api_integration.py::test_editing_one_day_preserves_neighboring_manual_windows PASSED [100%]
+1 passed, 1 warning in 2.63s
+
+Проверка API подтвердила, что день D пуст, а за его пределами остались
+оба отрезка: 23:00–00:00 предыдущего дня и 00:00–01:00 следующего.
+Предупреждение касается устаревшего вызова Starlette TestClient.

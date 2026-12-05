@@ -233,3 +233,6 @@ temp-quest-6/
 *.dump.part
 .unitime-backup.lock
 *.dump.sha256
+
+# Local prototype defense notes
+/.tmp-defense/

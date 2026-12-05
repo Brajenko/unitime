@@ -23,5 +23,5 @@ flowchart LR
     Worker --> Redis
     Worker --> PostgreSQL
     Beat --> Redis
-    API -->|"OAuth и выбор календарей"| Calendars
+    API -->|"OAuth для Google, CalDAV для Яндекса и iCloud"| Calendars
     Worker -->|"HTTPS"| Calendars

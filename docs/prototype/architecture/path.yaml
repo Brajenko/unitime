@@ -3,6 +3,7 @@ precondition: Два учебных аккаунта и доступный по 
 steps:
   - {id: P01, container: web, action: Капитан создаёт команду и отправляет ссылку участнику.}
   - {id: P02, container: api, action: API принимает приглашение и создаёт членство участника.}
+  - {id: P02a, container: api, action: API принимает отмеченное участником свободное окно и сохраняет его в PostgreSQL.}
   - {id: P03, container: api, action: При подключении календаря API записывает запрос на синхронизацию в PostgreSQL.}
   - {id: P04, container: relay, action: Relay берёт сохранённое задание из PostgreSQL и публикует его в Redis.}
   - {id: P05, container: worker, action: Воркер получает занятость от провайдера и сохраняет покрытие и результат синхронизации.}
